@@ -2,6 +2,21 @@
 
 ---
 
+## [Unreleased]
+
+---
+
+## [v1.2.7] - 2026-10-23
+
+### 🐛 One UI 9.0(Android 17) 전송 실패 수정
+- **수정**: One UI 9.0(Android 17) 업데이트 후 모든 포워딩이 `getGroupIdLevel1` 오류로 실패하던 문제. `SmsManager.divideMessage()`가 내부에서 `TelephonyManager.getGroupIdLevel1()`을 호출하며 `READ_PHONE_STATE` 권한을 요구하게 되어 `SecurityException` 발생. 권한을 추가해 앱 시작 시 요청하고, 권한이 거부돼도 67자 단위 수동 분할로 전송되도록 대체 경로 추가. 실행 기록 오류 원인에 예외 타입도 함께 표시.
+
+### 🔐 서명 키스토어 경로 고정
+- **디버그 서명 키스토어 위치를 Projects 공용 폴더로 이동**: `~/.android/debug.keystore` → `~/Projects/keystore/debug.keystore`. 기존에는 `signingConfigs`의 debug 블록이 비어 있어 AGP 기본 경로에 의존하고 있었음. 키스토어가 유실되면 SDK가 새 키를 자동 생성해 기존 사이드로드 설치본 위에 업데이트가 거부되므로, 경로를 명시해 서명 지문(`81:99:42:20:...:D4:2A:72`)을 고정. SoundLog와 동일한 키를 공유하므로 각 저장소가 아닌 상위 공용 폴더에 보관.
+- **서명 키스토어 경로를 주입 가능한 구조로 변경**: 경로가 홈 디렉터리 배치에 고정되어 있어, 프로젝트를 홈 바깥(다른 드라이브 등)에 두는 PC에서는 빌드 파일을 직접 고쳐야 했음. `-PsigningKeystore` 명령행 옵션, `local.properties` 의 `signingKeystore` 항목, `ANDROID_SIGNING_KEYSTORE` 환경변수 순으로 경로를 주입받고 없으면 기존 기본 경로를 쓰도록 변경. 기본 동작은 이전과 동일하며, 기본값이 `user.home` 기준이라 Windows 계정명 변경에는 원래부터 영향받지 않음. Gradle이 `local.properties` 를 자동 로드하지 않으므로 직접 읽도록 구현.
+
+---
+
 ## [v1.2.6] - 2026-09-04
 
 ### 🧩 홈 화면 위젯 추가 (재전송 건수 / 금액 합산) (이슈 #5)

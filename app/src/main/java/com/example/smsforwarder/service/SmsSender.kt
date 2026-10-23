@@ -36,7 +36,7 @@ class SmsSender(private val context: Context) {
 
             Log.d(tag, "[SMS 전송 시도] 수신자: $cleanedNumber | 메시지 길이: ${message.length}자")
 
-            val parts = smsManager.divideMessage(message)
+            val parts = divideMessageSafely(smsManager, message)
             if (parts.size > 1) {
                 Log.d(tag, "[SMS 전송] 분할 전송 (${parts.size}개 조각)")
                 smsManager.sendMultipartTextMessage(
@@ -60,7 +60,31 @@ class SmsSender(private val context: Context) {
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(tag, "[SMS 전송 실패] $cleanedNumber 전송 오류: ${e.localizedMessage}", e)
-            Result.failure(e)
+            // 실행 기록에는 localizedMessage만 남으므로 예외 타입을 함께 담아 원인을 식별할 수 있게 한다.
+            Result.failure(Exception("${e.javaClass.simpleName}: ${e.localizedMessage}", e))
         }
+    }
+
+    /**
+     * Android 17(One UI 9.0)부터 divideMessage()가 내부에서 getGroupIdLevel1()을 호출해
+     * READ_PHONE_STATE가 없으면 SecurityException을 던진다. 권한이 거부된 경우에도 전송이
+     * 끊기지 않도록, UCS-2 분할 전송 1조각 한도(67자)로 직접 나눠 보낸다.
+     */
+    private fun divideMessageSafely(smsManager: SmsManager, message: String): ArrayList<String> {
+        return try {
+            smsManager.divideMessage(message)
+        } catch (e: SecurityException) {
+            Log.w("SmsSender", "[SMS 분할] divideMessage 권한 오류, 67자 단위 수동 분할로 대체: ${e.localizedMessage}")
+            if (message.length <= UCS2_SINGLE_PART_LIMIT) {
+                arrayListOf(message)
+            } else {
+                ArrayList(message.chunked(UCS2_MULTI_PART_LIMIT))
+            }
+        }
+    }
+
+    private companion object {
+        const val UCS2_SINGLE_PART_LIMIT = 70
+        const val UCS2_MULTI_PART_LIMIT = 67
     }
 }
