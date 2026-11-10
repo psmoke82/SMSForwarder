@@ -25,6 +25,8 @@ import androidx.core.content.ContextCompat
 import com.example.smsforwarder.ui.MainViewModel
 import com.example.smsforwarder.ui.navigation.NavGraph
 import com.example.smsforwarder.ui.theme.SMSForwarderTheme
+import com.example.smsforwarder.ui.navigation.Screen
+import com.example.smsforwarder.widget.WidgetNavKeys
 
 fun Context.findActivity(): Activity? {
     var ctx = this
@@ -79,16 +81,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Maps a widget-tap launch Intent (see [com.example.smsforwarder.widget.WidgetNavKeys]) to a nav route, or null for a normal app launch. */
+    /** Maps a widget-tap launch Intent (see [WidgetNavKeys]) to a nav route, or null for a normal app launch. */
     private fun resolveWidgetStartRoute(intent: Intent): String? {
-        return when (intent.getStringExtra(com.example.smsforwarder.widget.WidgetNavKeys.EXTRA_TARGET)) {
-            com.example.smsforwarder.widget.WidgetNavKeys.TARGET_LOG_LIST ->
-                com.example.smsforwarder.ui.navigation.Screen.LogList.createRoute(
-                    intent.getStringExtra(com.example.smsforwarder.widget.WidgetNavKeys.EXTRA_FILTER_NAME)
+        return when (intent.getStringExtra(WidgetNavKeys.EXTRA_TARGET)) {
+            WidgetNavKeys.TARGET_LOG_LIST ->
+                Screen.LogList.createRoute(
+                    intent.getStringExtra(WidgetNavKeys.EXTRA_FILTER_NAME)
                 )
-            com.example.smsforwarder.widget.WidgetNavKeys.TARGET_MONTHLY_SUMMARY ->
-                com.example.smsforwarder.ui.navigation.Screen.MonthlySummary.createRoute(
-                    intent.getLongExtra(com.example.smsforwarder.widget.WidgetNavKeys.EXTRA_FILTER_ID, 0L)
+            WidgetNavKeys.TARGET_MONTHLY_SUMMARY ->
+                Screen.MonthlySummary.createRoute(
+                    intent.getLongExtra(WidgetNavKeys.EXTRA_FILTER_ID, 0L)
                 )
             else -> null
         }

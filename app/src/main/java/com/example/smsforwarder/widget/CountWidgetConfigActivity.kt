@@ -84,7 +84,7 @@ class CountWidgetConfigActivity : ComponentActivity() {
                     this[WidgetPreferenceKeys.KEY_BACKGROUND_ALPHA_PERCENT] = alphaPercent
                 }
             }
-            ForwardCountWidget().update(this@CountWidgetConfigActivity, glanceId)
+            WidgetUpdater.refresh(this@CountWidgetConfigActivity, ForwardCountWidget(), glanceId)
 
             val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             setResult(Activity.RESULT_OK, resultValue)

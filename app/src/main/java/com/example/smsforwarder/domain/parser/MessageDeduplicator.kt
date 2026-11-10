@@ -1,6 +1,7 @@
 package com.example.smsforwarder.domain.parser
 
 import android.util.Log
+import com.example.smsforwarder.utils.SensitiveLog
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -29,7 +30,7 @@ object MessageDeduplicator {
         val lastTime = cache[normalizedKey]
 
         if (lastTime != null && (currentTime - lastTime) < windowMs) {
-            Log.w(TAG, "[중복 차단] ${windowMs}ms 이내 동일 메시지 감지됨: key='$normalizedKey'")
+            Log.w(TAG, "[중복 차단] ${windowMs}ms 이내 동일 메시지 감지됨: key='${SensitiveLog.text(normalizedKey)}'")
             return true
         }
 

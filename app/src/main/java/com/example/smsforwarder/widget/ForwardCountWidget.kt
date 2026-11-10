@@ -3,6 +3,12 @@ package com.example.smsforwarder.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.datastore.preferences.core.Preferences
+import androidx.glance.currentState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,7 +29,6 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
-import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -59,30 +64,45 @@ class ForwardCountWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
-        val filterName = prefs[WidgetPreferenceKeys.KEY_FILTER_NAME]
-        val period = runCatching {
-            CountPeriod.valueOf(prefs[WidgetPreferenceKeys.KEY_PERIOD] ?: CountPeriod.ALL.name)
-        }.getOrDefault(CountPeriod.ALL)
-
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val database = AppDatabase.getInstance(context)
         val repository = ForwarderRepositoryImpl(database.filterDao(), database.logDao(), database.filterMonthlySummaryDao())
-        val counts = repository.getLogCounts(filterName, period.sinceTimestamp())
-        val backgroundAlphaPercent = prefs[WidgetPreferenceKeys.KEY_BACKGROUND_ALPHA_PERCENT]
-            ?: WidgetPreferenceKeys.DEFAULT_BACKGROUND_ALPHA_PERCENT
 
-        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val lastUpdated = System.currentTimeMillis()
-        updateAppWidgetState(context, PreferencesGlanceStateDefinition, id) { current ->
-            current.toMutablePreferences().apply { this[WidgetPreferenceKeys.KEY_LAST_UPDATED] = lastUpdated }
-        }
+        // See AmountSummaryWidget.provideGlance: provideGlance runs once per session, so
+        // config/count data must be (re)loaded inside provideContent, keyed on prefs state.
+        val initialPrefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
+        val initialConfig = CountConfig.from(initialPrefs)
+        val initial = CountSnapshot(
+            config = initialConfig,
+            refreshToken = initialPrefs[WidgetPreferenceKeys.KEY_LAST_UPDATED] ?: 0L,
+            counts = repository.getLogCounts(initialConfig.filterName, initialConfig.period.sinceTimestamp()),
+            loadedAt = System.currentTimeMillis()
+        )
 
         provideContent {
+            val prefs = currentState<Preferences>()
+            val config = CountConfig.from(prefs)
+            val refreshToken = prefs[WidgetPreferenceKeys.KEY_LAST_UPDATED] ?: 0L
+            val backgroundAlphaPercent = prefs[WidgetPreferenceKeys.KEY_BACKGROUND_ALPHA_PERCENT]
+                ?: WidgetPreferenceKeys.DEFAULT_BACKGROUND_ALPHA_PERCENT
+
+            var snapshot by remember { mutableStateOf(initial) }
+            LaunchedEffect(config, refreshToken) {
+                if (snapshot.config != config || snapshot.refreshToken != refreshToken) {
+                    snapshot = CountSnapshot(
+                        config = config,
+                        refreshToken = refreshToken,
+                        counts = repository.getLogCounts(config.filterName, config.period.sinceTimestamp()),
+                        loadedAt = System.currentTimeMillis()
+                    )
+                }
+            }
+
             CountWidgetContent(
-                filterName = filterName ?: "전체",
-                period = period,
-                counts = counts,
-                lastUpdated = lastUpdated,
+                filterName = snapshot.config.filterName ?: "전체",
+                period = snapshot.config.period,
+                counts = snapshot.counts,
+                lastUpdated = snapshot.loadedAt,
                 appWidgetId = appWidgetId,
                 backgroundAlphaPercent = backgroundAlphaPercent
             )
@@ -90,13 +110,31 @@ class ForwardCountWidget : GlanceAppWidget() {
     }
 }
 
+private data class CountConfig(val filterName: String?, val period: CountPeriod) {
+    companion object {
+        fun from(prefs: Preferences) = CountConfig(
+            filterName = prefs[WidgetPreferenceKeys.KEY_FILTER_NAME],
+            period = runCatching {
+                CountPeriod.valueOf(prefs[WidgetPreferenceKeys.KEY_PERIOD] ?: CountPeriod.ALL.name)
+            }.getOrDefault(CountPeriod.ALL)
+        )
+    }
+}
+
+private data class CountSnapshot(
+    val config: CountConfig,
+    val refreshToken: Long,
+    val counts: LogCountResult,
+    val loadedAt: Long
+)
+
 class ForwardCountWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ForwardCountWidget()
 }
 
 class RefreshCountWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        ForwardCountWidget().update(context, glanceId)
+        WidgetUpdater.refresh(context, ForwardCountWidget(), glanceId)
     }
 }
 

@@ -3,6 +3,12 @@ package com.example.smsforwarder.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.datastore.preferences.core.Preferences
+import androidx.glance.currentState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,7 +29,6 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
-import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -37,6 +42,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.example.smsforwarder.MainActivity
 import com.example.smsforwarder.data.local.AppDatabase
+import com.example.smsforwarder.data.local.dao.FilterDao
 import com.example.smsforwarder.domain.model.Filter
 import com.example.smsforwarder.domain.parser.SummationPeriodEngine
 import java.text.NumberFormat
@@ -57,31 +63,56 @@ class AmountSummaryWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
-        val filterId = prefs[WidgetPreferenceKeys.KEY_FILTER_ID] ?: 0L
-        val filterEntity = if (filterId > 0) {
-            AppDatabase.getInstance(context).filterDao().getFilterById(filterId)
-        } else null
-        val filter = filterEntity?.toDomain()
-        val backgroundAlphaPercent = prefs[WidgetPreferenceKeys.KEY_BACKGROUND_ALPHA_PERCENT]
-            ?: WidgetPreferenceKeys.DEFAULT_BACKGROUND_ALPHA_PERCENT
-
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val lastUpdated = System.currentTimeMillis()
-        updateAppWidgetState(context, PreferencesGlanceStateDefinition, id) { current ->
-            current.toMutablePreferences().apply { this[WidgetPreferenceKeys.KEY_LAST_UPDATED] = lastUpdated }
-        }
+        val dao = AppDatabase.getInstance(context).filterDao()
+
+        // Glance runs provideGlance only once per session; a later update() while the session
+        // is alive just recomposes provideContent. So everything that can change (selected
+        // filter, monthlyTotal) must be read inside provideContent, keyed on the prefs state,
+        // or the widget keeps showing whatever it captured at placement time (e.g. "필터 없음"
+        // because the config activity had not saved its selection yet).
+        val initialPrefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
+        val initialFilterId = initialPrefs[WidgetPreferenceKeys.KEY_FILTER_ID] ?: 0L
+        val initial = AmountSnapshot(
+            filterId = initialFilterId,
+            refreshToken = initialPrefs[WidgetPreferenceKeys.KEY_LAST_UPDATED] ?: 0L,
+            filter = loadFilter(dao, initialFilterId),
+            loadedAt = System.currentTimeMillis()
+        )
 
         provideContent {
+            val prefs = currentState<Preferences>()
+            val filterId = prefs[WidgetPreferenceKeys.KEY_FILTER_ID] ?: 0L
+            val refreshToken = prefs[WidgetPreferenceKeys.KEY_LAST_UPDATED] ?: 0L
+            val backgroundAlphaPercent = prefs[WidgetPreferenceKeys.KEY_BACKGROUND_ALPHA_PERCENT]
+                ?: WidgetPreferenceKeys.DEFAULT_BACKGROUND_ALPHA_PERCENT
+
+            var snapshot by remember { mutableStateOf(initial) }
+            LaunchedEffect(filterId, refreshToken) {
+                if (snapshot.filterId != filterId || snapshot.refreshToken != refreshToken) {
+                    snapshot = AmountSnapshot(filterId, refreshToken, loadFilter(dao, filterId), System.currentTimeMillis())
+                }
+            }
+
             AmountWidgetContent(
-                filter = filter,
-                lastUpdated = lastUpdated,
+                filter = snapshot.filter,
+                lastUpdated = snapshot.loadedAt,
                 appWidgetId = appWidgetId,
                 backgroundAlphaPercent = backgroundAlphaPercent
             )
         }
     }
+
+    private suspend fun loadFilter(dao: FilterDao, filterId: Long): Filter? =
+        if (filterId > 0) dao.getFilterById(filterId)?.toDomain() else null
 }
+
+private data class AmountSnapshot(
+    val filterId: Long,
+    val refreshToken: Long,
+    val filter: Filter?,
+    val loadedAt: Long
+)
 
 class AmountSummaryWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AmountSummaryWidget()
@@ -89,7 +120,7 @@ class AmountSummaryWidgetReceiver : GlanceAppWidgetReceiver() {
 
 class RefreshAmountWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        AmountSummaryWidget().update(context, glanceId)
+        WidgetUpdater.refresh(context, AmountSummaryWidget(), glanceId)
     }
 }
 

@@ -80,6 +80,7 @@ import com.example.smsforwarder.domain.model.KeywordLogic
 import com.example.smsforwarder.ui.MainViewModel
 import com.example.smsforwarder.ui.components.AppPickerDialog
 import com.example.smsforwarder.ui.components.TemplateEditor
+import com.example.smsforwarder.domain.parser.SummationPeriodEngine
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -295,9 +296,9 @@ fun FilterEditScreen(
             val newFilter = if (isSummationEnabled && (monthlyBaselineChanged || yearlyBaselineChanged)) {
                 val now = java.util.Calendar.getInstance()
                 val nowMillis = System.currentTimeMillis()
-                val currentMonthlyCycleStart = com.example.smsforwarder.domain.parser.SummationPeriodEngine
+                val currentMonthlyCycleStart = SummationPeriodEngine
                     .getMonthlyCycleStartTimestamp(now, baseFilter)
-                val currentYearlyCycleStart = com.example.smsforwarder.domain.parser.SummationPeriodEngine
+                val currentYearlyCycleStart = SummationPeriodEngine
                     .getYearlyCycleStartTimestamp(nowMillis)
                 baseFilter.copy(
                     lastMonthlyResetTime = if (monthlyBaselineChanged) currentMonthlyCycleStart else baseFilter.lastMonthlyResetTime,
@@ -888,7 +889,7 @@ fun FilterEditScreen(
                                 set(java.util.Calendar.SECOND, 0)
                                 set(java.util.Calendar.MILLISECOND, 0)
                             }
-                            val cycleStartMillis = com.example.smsforwarder.domain.parser.SummationPeriodEngine
+                            val cycleStartMillis = SummationPeriodEngine
                                 .getMonthlyCycleStartTimestamp(today, previewFilter)
                             val nextCycleCal = java.util.Calendar.getInstance().apply {
                                 timeInMillis = cycleStartMillis

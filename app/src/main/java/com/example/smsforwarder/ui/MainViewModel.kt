@@ -18,12 +18,14 @@ import com.example.smsforwarder.domain.model.ForwardLog
 import com.example.smsforwarder.domain.model.MonthlySummaryEntry
 import com.example.smsforwarder.domain.parser.SummationPeriodEngine
 import com.example.smsforwarder.service.ForwarderForegroundService
+import com.example.smsforwarder.widget.WidgetUpdater
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.example.smsforwarder.data.backup.BackupImportResult
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -116,6 +118,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Home-screen widgets cache nothing themselves but only reload on request; see WidgetUpdater.refreshAll. */
+    private suspend fun refreshWidgets() {
+        WidgetUpdater.refreshAll(getApplication())
+    }
+
     suspend fun getFilterById(id: Long): Filter? {
         return try {
             repository.getFilterById(id)
@@ -130,6 +137,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val savedId = repository.saveFilter(filter)
                 Log.d("MainViewModel", "Filter saved with id: $savedId, name: ${filter.name}")
+                refreshWidgets()
             } catch (e: Exception) {
                 Log.e("MainViewModel", "Error saving filter", e)
             }
@@ -140,6 +148,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return try {
             val savedId = repository.saveFilter(filter)
             Log.d("MainViewModel", "Filter saved sync with id: $savedId, name: ${filter.name}")
+            refreshWidgets()
             savedId
         } catch (e: Exception) {
             Log.e("MainViewModel", "Error saving filter sync", e)
@@ -172,6 +181,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 repository.deleteFilter(filter)
+                refreshWidgets()
             } catch (e: Exception) {
                 Log.e("MainViewModel", "Error deleting filter", e)
             }
@@ -182,6 +192,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 repository.clearLogs()
+                refreshWidgets()
             } catch (e: Exception) {
                 Log.e("MainViewModel", "Error clearing logs", e)
             }
@@ -240,7 +251,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * An in-progress total from an earlier period matches nothing and is discarded either
      * way, so a restore performed months later never resurrects a stale running total.
      */
-    private suspend fun applyImportResult(importResult: com.example.smsforwarder.data.backup.BackupImportResult): RestoreCounts {
+    private suspend fun applyImportResult(importResult: BackupImportResult): RestoreCounts {
         val savedFilterById = mutableMapOf<Long, Filter>()
         val savedFilterByName = mutableMapOf<String, Filter>()
         importResult.filters.forEach { filter ->
@@ -295,6 +306,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (settledRows.isNotEmpty()) {
             repository.restoreMonthlySummaries(settledRows)
         }
+
+        refreshWidgets()
 
         return RestoreCounts(
             filterCount = importResult.filters.size,
@@ -397,11 +410,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteMonthlySummary(filterId, periodLabel, summaryId)
             val targetFilter = repository.getFilterById(filterId)
             if (targetFilter != null && targetFilter.isSummationEnabled) {
-                val currentPeriodLabel = com.example.smsforwarder.domain.parser.SummationPeriodEngine.getMonthlyPeriodLabel(targetFilter)
+                val currentPeriodLabel = SummationPeriodEngine.getMonthlyPeriodLabel(targetFilter)
                 if (periodLabel == currentPeriodLabel) {
                     repository.saveFilter(targetFilter.copy(monthlyTotal = 0L))
                 }
             }
+            refreshWidgets()
         }
     }
 
@@ -412,6 +426,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (targetFilter != null) {
                 repository.saveFilter(targetFilter.copy(monthlyTotal = 0L, yearlyTotal = 0L))
             }
+            refreshWidgets()
         }
     }
 }

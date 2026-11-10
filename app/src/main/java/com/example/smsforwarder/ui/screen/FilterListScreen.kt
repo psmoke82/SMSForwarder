@@ -76,6 +76,9 @@ import com.example.smsforwarder.ui.MainViewModel
 import com.example.smsforwarder.ui.components.FilterDetailDialog
 import com.example.smsforwarder.utils.ContactUtils
 import kotlinx.coroutines.delay
+import com.example.smsforwarder.MainActivity
+import com.example.smsforwarder.domain.parser.SummationPeriodEngine
+import com.example.smsforwarder.ui.components.PermissionGuideDialog
 
 class DragDropListState(
     val lazyListState: LazyListState,
@@ -210,7 +213,7 @@ fun FilterListScreen(
     val isFullyReady = hasSmsPermission && isListenerEnabled
 
     if (!isFullyReady && showPermissionGuideDialog) {
-        com.example.smsforwarder.ui.components.PermissionGuideDialog(
+        PermissionGuideDialog(
             hasSmsPermission = hasSmsPermission,
             isListenerEnabled = isListenerEnabled,
             onDismiss = { showPermissionGuideDialog = false }
@@ -388,7 +391,7 @@ fun FilterListScreen(
                             Button(
                                 onClick = {
                                     showPermissionGuideDialog = true
-                                    val activity = context.findActivity() as? com.example.smsforwarder.MainActivity
+                                    val activity = context.findActivity() as? MainActivity
                                     if (activity != null) {
                                         activity.requestRequiredPermissions(forceOpenSettingsIfDenied = true)
                                         activity.openAppSettings()
@@ -624,7 +627,7 @@ fun FilterItemCard(
                             filter.startDayValue,
                             filter.startMonthOffset
                         ) {
-                            val engine = com.example.smsforwarder.domain.parser.SummationPeriodEngine
+                            val engine = SummationPeriodEngine
                             val todayCal = java.util.Calendar.getInstance().apply {
                                 set(java.util.Calendar.HOUR_OF_DAY, 0)
                                 set(java.util.Calendar.MINUTE, 0)

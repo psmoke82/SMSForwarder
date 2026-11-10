@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
+import com.example.smsforwarder.domain.parser.AmountExtractor
 
 interface ExchangeRateRepository {
     suspend fun getRateToKRW(currencyCode: String): Double
@@ -18,7 +19,7 @@ class ExchangeRateRepositoryImpl(context: Context) : ExchangeRateRepository {
     private val prefs: SharedPreferences = context.getSharedPreferences("exchange_rates_cache", Context.MODE_PRIVATE)
 
     // Fallback default exchange rates (KRW per 1 unit), shared with AmountExtractor
-    private val fallbackRates = com.example.smsforwarder.domain.parser.AmountExtractor.fallbackRatesKRW
+    private val fallbackRates = AmountExtractor.fallbackRatesKRW
 
     override suspend fun getRateToKRW(currencyCode: String): Double {
         val upperCode = currencyCode.uppercase()

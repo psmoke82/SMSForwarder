@@ -80,7 +80,7 @@ class AmountWidgetConfigActivity : ComponentActivity() {
                     this[WidgetPreferenceKeys.KEY_BACKGROUND_ALPHA_PERCENT] = alphaPercent
                 }
             }
-            AmountSummaryWidget().update(this@AmountWidgetConfigActivity, glanceId)
+            WidgetUpdater.refresh(this@AmountWidgetConfigActivity, AmountSummaryWidget(), glanceId)
 
             val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             setResult(Activity.RESULT_OK, resultValue)

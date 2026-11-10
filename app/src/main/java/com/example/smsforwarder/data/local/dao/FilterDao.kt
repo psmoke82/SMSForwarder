@@ -1,10 +1,10 @@
 package com.example.smsforwarder.data.local.dao
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.example.smsforwarder.data.local.entity.FilterEntity
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +23,13 @@ interface FilterDao {
     @Query("SELECT * FROM filters WHERE name = :name LIMIT 1")
     suspend fun getFilterByName(name: String): FilterEntity?
 
-    suspend fun updateFilterOrders(orderList: List<Pair<Long, Int>>)
+    @Query("UPDATE filters SET displayOrder = :displayOrder WHERE id = :filterId")
+    suspend fun updateDisplayOrder(filterId: Long, displayOrder: Int)
+
+    @Transaction
+    suspend fun updateFilterOrders(orderList: List<Pair<Long, Int>>) {
+        for ((id, order) in orderList) updateDisplayOrder(id, order)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFilter(filter: FilterEntity): Long
@@ -31,14 +37,23 @@ interface FilterDao {
     @Update
     suspend fun updateFilter(filter: FilterEntity)
 
-    @Delete
-    suspend fun deleteFilter(filter: FilterEntity)
+    @Query("DELETE FROM filters WHERE id = :filterId")
+    suspend fun deleteFilterById(filterId: Long)
+
+    @Query("DELETE FROM filters WHERE name = :name")
+    suspend fun deleteFilterByName(name: String)
+
+    /** Deletes by primary key; legacy rows without an id (0) fall back to the name. */
+    suspend fun deleteFilter(filter: FilterEntity) {
+        if (filter.id > 0) deleteFilterById(filter.id) else deleteFilterByName(filter.name)
+    }
 
     /**
      * Updates only the isActive column, leaving monthlyTotal/yearlyTotal untouched —
      * used by the filter-list toggle switch so it can never clobber a total that a
      * background message just accumulated via applySummationDelta.
      */
+    @Query("UPDATE filters SET isActive = :isActive WHERE id = :filterId")
     suspend fun updateActiveStatus(filterId: Long, isActive: Boolean)
 
     /**
@@ -47,6 +62,16 @@ interface FilterDao {
      * race that two near-simultaneous messages (e.g. SMS + notification for the same
      * payment) could otherwise hit.
      */
+    @Query(
+        """
+        UPDATE filters SET
+            monthlyTotal = CASE WHEN lastMonthlyResetTime < :currentMonthlyCycleStart THEN :amountDelta ELSE monthlyTotal + :amountDelta END,
+            yearlyTotal = CASE WHEN lastYearlyResetTime < :currentYearlyCycleStart THEN :amountDelta ELSE yearlyTotal + :amountDelta END,
+            lastMonthlyResetTime = CASE WHEN lastMonthlyResetTime < :currentMonthlyCycleStart THEN :currentMonthlyCycleStart ELSE lastMonthlyResetTime END,
+            lastYearlyResetTime = CASE WHEN lastYearlyResetTime < :currentYearlyCycleStart THEN :currentYearlyCycleStart ELSE lastYearlyResetTime END
+        WHERE id = :filterId
+        """
+    )
     suspend fun applySummationDelta(
         filterId: Long,
         amountDelta: Long,

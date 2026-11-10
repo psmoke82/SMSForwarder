@@ -7,6 +7,7 @@ import android.os.Build
 import android.telephony.SmsManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.example.smsforwarder.utils.SensitiveLog
 
 class SmsSender(private val context: Context) {
 
@@ -16,7 +17,7 @@ class SmsSender(private val context: Context) {
 
         if (cleanedNumber.isBlank()) {
             val errorMsg = "수신 전화번호가 올바르지 않습니다: '$destinationNumber'"
-            Log.e(tag, "[SMS 전송 실패] $errorMsg")
+            Log.e(tag, "[SMS 전송 실패] 수신 전화번호가 올바르지 않습니다: '${SensitiveLog.phone(destinationNumber)}'")
             return Result.failure(IllegalArgumentException(errorMsg))
         }
 
@@ -34,7 +35,7 @@ class SmsSender(private val context: Context) {
                 SmsManager.getDefault()
             }
 
-            Log.d(tag, "[SMS 전송 시도] 수신자: $cleanedNumber | 메시지 길이: ${message.length}자")
+            Log.d(tag, "[SMS 전송 시도] 수신자: ${SensitiveLog.phone(cleanedNumber)} | 메시지 길이: ${message.length}자")
 
             val parts = divideMessageSafely(smsManager, message)
             if (parts.size > 1) {
@@ -56,10 +57,10 @@ class SmsSender(private val context: Context) {
                     null
                 )
             }
-            Log.d(tag, "[SMS 전송 성공] $cleanedNumber 전송 완료")
+            Log.d(tag, "[SMS 전송 성공] ${SensitiveLog.phone(cleanedNumber)} 전송 완료")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(tag, "[SMS 전송 실패] $cleanedNumber 전송 오류: ${e.localizedMessage}", e)
+            Log.e(tag, "[SMS 전송 실패] ${SensitiveLog.phone(cleanedNumber)} 전송 오류: ${e.localizedMessage}", e)
             // 실행 기록에는 localizedMessage만 남으므로 예외 타입을 함께 담아 원인을 식별할 수 있게 한다.
             Result.failure(Exception("${e.javaClass.simpleName}: ${e.localizedMessage}", e))
         }
