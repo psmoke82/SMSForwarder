@@ -43,8 +43,12 @@ fi
 echo "[1/8] 기기 연결 확인 완료:"
 adb devices
 
-echo "[2/8] 빌드 및 설치 (installDebug)"
-./gradlew installDebug
+echo "[2/8] 빌드 및 설치 (assembleDebug + adb install --user 0)"
+# installDebug/adb install은 사용자를 지정하지 않으면 기기의 모든 사용자(보조 프로필 등)에
+# 설치한다. 보조 프로필 사본도 금융 앱 보안 모듈 검사 목록에 중복으로 잡히므로 기본 사용자에만 설치한다.
+./gradlew assembleDebug
+APK="$(ls -t app/build/outputs/apk/debug/*.apk | head -1)"
+adb install -r --user 0 "$APK"
 
 echo "[3/8] 로그캣 버퍼 초기화"
 adb logcat -c
