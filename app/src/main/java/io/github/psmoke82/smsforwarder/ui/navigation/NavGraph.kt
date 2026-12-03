@@ -183,7 +183,7 @@ fun NavGraph(
                     // release one. Keyed off BuildConfig.DEBUG rather than anything manual,
                     // so it cannot be left switched on by accident when releasing.
                     text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • ${BuildConfig.BUILD_DATE}" +
-                        if (BuildConfig.DEBUG) " (*Test ver.)" else "",
+                        if (BuildConfig.DEBUG) " (*Test ver.${BuildConfig.TEST_STAMP})" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)

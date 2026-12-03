@@ -26,6 +26,7 @@ interface ForwarderRepository {
     suspend fun addLog(log: ForwardLog): Long
     suspend fun clearLogs()
     suspend fun getLogCounts(filterName: String?, sinceTimestamp: Long): LogCountResult
+    suspend fun getSummedLogsInRange(filterNames: List<String>, startInclusive: Long, endExclusive: Long): List<ForwardLog>
 
     fun getMonthlySummaries(): Flow<List<MonthlySummaryEntry>>
     suspend fun restoreMonthlySummaries(entries: List<MonthlySummaryEntry>)
@@ -110,6 +111,10 @@ class ForwarderRepositoryImpl(
 
     override suspend fun getLogCounts(filterName: String?, sinceTimestamp: Long): LogCountResult {
         return logDao.getLogCounts(filterName, sinceTimestamp)
+    }
+
+    override suspend fun getSummedLogsInRange(filterNames: List<String>, startInclusive: Long, endExclusive: Long): List<ForwardLog> {
+        return logDao.getSummedLogsInRange(filterNames, startInclusive, endExclusive).map { it.toDomain() }
     }
 
     override fun getMonthlySummaries(): Flow<List<MonthlySummaryEntry>> {

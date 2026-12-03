@@ -29,6 +29,21 @@ interface LogDao {
     """)
     suspend fun getLogCounts(filterName: String?, sinceTimestamp: Long): LogCountResult
 
+    /**
+     * Logs whose amount was added to the monthly total of a filter in [startInclusive, endExclusive).
+     * [filterNames] holds every name the filter has used, because logs keep the name they were saved under.
+     */
+    @Query("""
+        SELECT * FROM forward_logs
+        WHERE filterName IN (:filterNames)
+          AND isSummationEnabled = 1
+          AND extractedAmountKRW != 0
+          AND timestamp >= :startInclusive
+          AND timestamp < :endExclusive
+        ORDER BY timestamp DESC
+    """)
+    suspend fun getSummedLogsInRange(filterNames: List<String>, startInclusive: Long, endExclusive: Long): List<LogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRawLog(log: LogEntity): Long
 

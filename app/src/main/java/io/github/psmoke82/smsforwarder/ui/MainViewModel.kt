@@ -346,6 +346,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Payments summed into [month] of [filter]: logs from the period start up to the next period start.
+     * Logs keep the filter name they were saved under, so both the current name and the name on the
+     * summary row are matched.
+     */
+    suspend fun loadMonthTransactions(filter: Filter, month: MonthlySummaryEntry): List<ForwardLog> {
+        val end = SummationPeriodEngine.getNextMonthlyCycleStart(month.periodStartTimestamp, filter)
+        val names = listOf(filter.name, month.filterName).distinct()
+        return repository.getSummedLogsInRange(names, month.periodStartTimestamp, end)
+    }
+
     fun deleteMonthlySummary(filterId: Long, periodLabel: String, summaryId: Long = 0L) {
         viewModelScope.launch {
             repository.deleteMonthlySummary(filterId, periodLabel, summaryId)

@@ -2,6 +2,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.Properties
+import java.util.TimeZone
 
 plugins {
     alias(libs.plugins.android.application)
@@ -56,8 +57,13 @@ android {
         val commitCount = getGitCommitCount()
         versionCode = commitCount
         versionName = "1.2.9"
-        val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val kst = TimeZone.getTimeZone("Asia/Seoul")
+        val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).apply { timeZone = kst }.format(Date())
         buildConfigField("String", "BUILD_DATE", "\"$currentDate\"")
+        // HHmm shown after "(*Test ver." in debug builds; pass -PtestStamp=HHmm to match the test APK file name.
+        val testStamp = (project.findProperty("testStamp") as String?)?.takeIf { it.isNotBlank() }
+            ?: SimpleDateFormat("HHmm", Locale.KOREA).apply { timeZone = kst }.format(Date())
+        buildConfigField("String", "TEST_STAMP", "\"$testStamp\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

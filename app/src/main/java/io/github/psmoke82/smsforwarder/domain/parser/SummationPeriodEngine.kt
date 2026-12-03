@@ -120,6 +120,21 @@ object SummationPeriodEngine {
     }
 
     /**
+     * Start of the monthly period that follows the one starting at [periodStart] — the exclusive
+     * end of that period. Resolved from the last day of the next calendar month so a MONTH_END
+     * cycle (e.g. Feb 28 -> Mar 31) and a specific-day cycle (e.g. Nov 14 -> Dec 14) both land right.
+     */
+    fun getNextMonthlyCycleStart(periodStart: Long, filter: Filter): Long {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = periodStart
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, 1)
+            set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+        }
+        return getMonthlyCycleStartTimestamp(cal, filter)
+    }
+
+    /**
      * Clamps day value to the actual maximum day of the target month in calendar (e.g. 28/29 for Feb, 30 for Apr).
      */
     fun getClampedDay(cal: Calendar, targetDay: Int): Int {

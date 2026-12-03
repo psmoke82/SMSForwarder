@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import io.github.psmoke82.smsforwarder.domain.model.Filter
 import io.github.psmoke82.smsforwarder.domain.model.MonthlySummaryEntry
 import io.github.psmoke82.smsforwarder.domain.parser.SummationPeriodEngine
 import io.github.psmoke82.smsforwarder.ui.MainViewModel
+import io.github.psmoke82.smsforwarder.ui.components.MonthTransactionsDialog
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -257,19 +259,20 @@ fun MonthlySummaryScreen(
     val expandedYears = remember { mutableStateMapOf<String, Boolean>() }
 
     var summaryToDelete by remember { mutableStateOf<MonthlySummaryEntry?>(null) }
+    var monthToShow by remember { mutableStateOf<MonthlySummaryEntry?>(null) }
     var filterGroupToDelete by remember { mutableStateOf<FilterGroup?>(null) }
 
-    // Auto expand the most recent year for each filter
+    // Only this calendar year starts expanded; earlier years start collapsed.
     LaunchedEffect(filterGroups) {
+        val thisYearLabel = SimpleDateFormat("yy", Locale.KOREA).format(Date())
         filterGroups.forEach { group ->
             if (!expandedFilters.containsKey(group.filterId)) {
                 expandedFilters[group.filterId] = true
             }
-            val mostRecentYear = group.years.firstOrNull()
-            if (mostRecentYear != null) {
-                val yearKey = "${group.filterId}-${mostRecentYear.yearLabel}"
+            group.years.forEach { year ->
+                val yearKey = "${group.filterId}-${year.yearLabel}"
                 if (!expandedYears.containsKey(yearKey)) {
-                    expandedYears[yearKey] = true
+                    expandedYears[yearKey] = year.yearLabel == thisYearLabel
                 }
             }
         }
@@ -281,6 +284,27 @@ fun MonthlySummaryScreen(
             val index = filterGroups.indexOfFirst { it.filterId == initialFilterId }
             if (index >= 0) {
                 listState.animateScrollToItem(index)
+            }
+        }
+    }
+
+    // Dialog: payments summed into the tapped month
+    monthToShow?.let { month ->
+        val filter = filters.firstOrNull { it.id == month.filterId }
+        if (filter == null) {
+            monthToShow = null
+        } else {
+            val endExclusive = SummationPeriodEngine.getNextMonthlyCycleStart(month.periodStartTimestamp, filter)
+            val rangeFormat = SimpleDateFormat("yy.MM.dd", Locale.KOREA)
+            // Keyed by month so a different month never reuses the previous month's loaded rows.
+            key(month.filterId, month.periodLabel) {
+                MonthTransactionsDialog(
+                    title = "${filter.name} · ${month.periodLabel}",
+                    subtitle = "${rangeFormat.format(Date(month.periodStartTimestamp))} ~ " +
+                        "${rangeFormat.format(Date(endExclusive - 1))} · 합산 ${NumberFormat.getNumberInstance(Locale.KOREA).format(month.totalAmount)}원",
+                    loadTransactions = { viewModel.loadMonthTransactions(filter, month) },
+                    onDismiss = { monthToShow = null }
+                )
             }
         }
     }
@@ -404,6 +428,9 @@ fun MonthlySummaryScreen(
                         },
                         onDeleteMonth = { monthEntry ->
                             summaryToDelete = monthEntry
+                        },
+                        onMonthClick = { monthEntry ->
+                            monthToShow = monthEntry
                         }
                     )
                 }
@@ -421,7 +448,8 @@ private fun FilterGroupCard(
     expandedYears: Map<String, Boolean>,
     onToggleYear: (String) -> Unit,
     onDeleteAllForFilter: () -> Unit,
-    onDeleteMonth: (MonthlySummaryEntry) -> Unit
+    onDeleteMonth: (MonthlySummaryEntry) -> Unit,
+    onMonthClick: (MonthlySummaryEntry) -> Unit
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
 
@@ -514,6 +542,7 @@ private fun FilterGroupCard(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clickable { onMonthClick(month) }
                                             .padding(vertical = 2.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
