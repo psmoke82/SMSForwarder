@@ -59,7 +59,7 @@
 ## 📂 프로젝트 구조 (Project Structure)
 
 ```text
-com.example.smsforwarder
+io.github.psmoke82.smsforwarder
 ├── data
 │   ├── backup (LocalBackupManager, BackupMigrator, AutoBackupAgent, AutoBackupSettings)
 │   ├── local (Room Database, Entity, DAO)

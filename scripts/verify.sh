@@ -10,7 +10,7 @@ set -e
 # 앞에 슬래시를 하나 더 붙이는 표준 MSYS 우회법("//sdcard/...")을 사용한다.
 DEVICE_UI_DUMP="//sdcard/ui.xml"
 
-PKG="com.example.smsforwarder"
+PKG="io.github.psmoke82.smsforwarder"
 ACTIVITY=".MainActivity"
 DEVICE_IP="${DEVICE_IP:-}"   # 예: DEVICE_IP=192.168.0.23 ./scripts/verify.sh
 

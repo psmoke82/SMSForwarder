@@ -46,11 +46,11 @@ val signingKeystorePath: String = run {
 }
 
 android {
-    namespace = "com.example.smsforwarder"
+    namespace = "io.github.psmoke82.smsforwarder"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.smsforwarder"
+        applicationId = "io.github.psmoke82.smsforwarder"
         minSdk = 24
         targetSdk = 35
         val commitCount = getGitCommitCount()

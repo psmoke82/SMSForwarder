@@ -9,7 +9,7 @@
     android:targetCellWidth="3"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
-    android:configure="com.example.smsforwarder.widget.AmountWidgetConfigActivity"
+    android:configure="io.github.psmoke82.smsforwarder.widget.AmountWidgetConfigActivity"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:previewImage="@drawable/widget_preview_amount"
