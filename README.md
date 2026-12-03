@@ -6,6 +6,8 @@
 
 **SMSForwarder**는 수신된 SMS 문자 메시지 및 단말기의 다양한 앱(카카오톡, 은행/카드사 결제 알림 등) 알림을 실시간 감지하여 지정된 수신 번호로 자동 포워딩해주는 Android 애플리케이션입니다.
 
+> ⚠️ **v1.2.9부터 패키지명이 바뀌었습니다** (`com.example.smsforwarder` → `io.github.psmoke82.smsforwarder`). 이전 버전 위에 업데이트로 설치되지 않으므로, 기존 앱에서 로컬 백업을 내보낸 뒤 새 앱에서 불러와 주세요. 자세한 절차는 [CHANGELOG](CHANGELOG.md)를 참고하세요.
+
 ---
 
 ## 🌟 주요 기능 (Key Features)

@@ -55,7 +55,7 @@ android {
         targetSdk = 35
         val commitCount = getGitCommitCount()
         versionCode = commitCount
-        versionName = "1.2.8"
+        versionName = "1.2.9"
         val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
         buildConfigField("String", "BUILD_DATE", "\"$currentDate\"")
 
