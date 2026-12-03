@@ -20,7 +20,7 @@
 - **변경**: 패키지명을 `com.example.smsforwarder`에서 `io.github.psmoke82.smsforwarder`로 전환. 삼성월렛·카카오T 등에 라이브러리로 포함된 모바일 백신(Droid-X)이 기본 도메인 `com.example`을 쓰는 사이드로드 SMS 앱을 악성앱으로 탐지해, 앱 실행 시 "악성앱을 발견했습니다" 경고가 떴음. 백신 개발사(NSHC) 권고에 따라 도메인을 변경했고, 앱 ID뿐 아니라 코드 패키지까지 모두 바꿔야 탐지되지 않는 것을 실기기에서 확인. 서명 키는 기존과 동일
 
 ### 🗑️ Google Drive 백업 제거
-- **제거**: Google Drive 클라우드 백업/복구 기능. Google Cloud 콘솔 OAuth 등록이 패키지명에 묶여 있어 유지 부담이 컸음. 백업 화면의 Drive 섹션, `GoogleDriveBackupManager`, Play Services Auth·Drive API 의존성 삭제(APK 약 2.4MB 감소). 로컬 파일 백업과 구글 계정 자동 백업은 그대로 유지
+- **제거**: Google Drive 클라우드 백업/복구 기능. Google Cloud 콘솔 OAuth 등록이 패키지명에 묶여 있어 유지 부담이 컸음. 백업 화면의 Drive 섹션, `GoogleDriveBackupManager`, Play Services Auth·Drive API 의존성 삭제(릴리즈 APK 19.8MB → 17.7MB). 로컬 파일 백업과 구글 계정 자동 백업은 그대로 유지
 
 ### 🛠️ 개발 환경
 - **개발 스크립트**: `scripts/verify.sh`가 기기의 모든 사용자(보조 프로필 포함)에 설치하던 `installDebug` 대신 `adb install --user 0`으로 기본 사용자에만 설치하도록 변경. 보조 프로필 사본이 삼성월렛 악성앱 검사 목록에 중복 표시되던 원인
