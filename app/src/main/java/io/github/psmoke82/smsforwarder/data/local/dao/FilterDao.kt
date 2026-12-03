@@ -56,6 +56,12 @@ interface FilterDao {
     @Query("UPDATE filters SET isActive = :isActive WHERE id = :filterId")
     suspend fun updateActiveStatus(filterId: Long, isActive: Boolean)
 
+    @Query("UPDATE filters SET monthlyTotal = monthlyTotal + :amountDelta WHERE id = :filterId")
+    suspend fun adjustMonthlyTotal(filterId: Long, amountDelta: Long)
+
+    @Query("UPDATE filters SET yearlyTotal = yearlyTotal + :amountDelta WHERE id = :filterId")
+    suspend fun adjustYearlyTotal(filterId: Long, amountDelta: Long)
+
     /**
      * Atomically applies a period-reset check and an amount delta to a filter's
      * monthly/yearly totals in a single SQL statement, avoiding the read-modify-write

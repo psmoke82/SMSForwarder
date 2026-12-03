@@ -25,6 +25,7 @@ interface LogDao {
                COALESCE(SUM(CASE WHEN isSuccess = 1 THEN 1 ELSE 0 END), 0) AS successCount
         FROM forward_logs
         WHERE timestamp >= :sinceTimestamp
+          AND isDuplicate = 0
           AND (:filterName IS NULL OR filterName = :filterName)
     """)
     suspend fun getLogCounts(filterName: String?, sinceTimestamp: Long): LogCountResult
@@ -43,6 +44,28 @@ interface LogDao {
         ORDER BY timestamp DESC
     """)
     suspend fun getSummedLogsInRange(filterNames: List<String>, startInclusive: Long, endExclusive: Long): List<LogEntity>
+
+    /**
+     * True when this filter already logged a message with the same post time and text — the same
+     * notification delivered again (card apps re-post, or the listener replays active notifications),
+     * possibly hours later.
+     */
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM forward_logs
+            WHERE (filterId = :filterId OR filterName = :filterName)
+              AND timestamp = :timestamp
+              AND rawBody = :rawBody
+              AND isDuplicate = 0
+        )
+    """)
+    suspend fun hasSameMessage(filterId: Long, filterName: String, timestamp: Long, rawBody: String): Boolean
+
+    @Query("SELECT * FROM forward_logs WHERE id = :id")
+    suspend fun getLogById(id: Long): LogEntity?
+
+    @Query("UPDATE forward_logs SET isExcludedFromSum = :excluded WHERE id = :id")
+    suspend fun setExcludedFromSum(id: Long, excluded: Boolean)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRawLog(log: LogEntity): Long

@@ -21,6 +21,9 @@ interface FilterMonthlySummaryDao {
     )
     suspend fun addToExisting(filterId: Long, filterName: String, periodLabel: String, amountDelta: Long): Int
 
+    @Query("SELECT * FROM filter_monthly_summaries WHERE filterId = :filterId AND periodLabel = :periodLabel LIMIT 1")
+    suspend fun getSummary(filterId: Long, periodLabel: String): FilterMonthlySummaryEntity?
+
     @Insert
     suspend fun insertSummary(entry: FilterMonthlySummaryEntity): Long
 

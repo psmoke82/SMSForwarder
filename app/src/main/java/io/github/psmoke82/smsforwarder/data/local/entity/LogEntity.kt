@@ -1,5 +1,6 @@
 package io.github.psmoke82.smsforwarder.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import io.github.psmoke82.smsforwarder.domain.model.ForwardLog
@@ -22,7 +23,10 @@ data class LogEntity(
     val extractedAmountKRW: Long = 0L,
     val originalCurrencyCode: String? = null,
     val originalForeignAmount: Double? = null,
-    val appliedExchangeRate: Double? = null
+    val appliedExchangeRate: Double? = null,
+    @ColumnInfo(defaultValue = "0") val filterId: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val isDuplicate: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isExcludedFromSum: Boolean = false
 ) {
     fun toDomain(): ForwardLog {
         return ForwardLog(
@@ -41,7 +45,10 @@ data class LogEntity(
             extractedAmountKRW = extractedAmountKRW,
             originalCurrencyCode = originalCurrencyCode,
             originalForeignAmount = originalForeignAmount,
-            appliedExchangeRate = appliedExchangeRate
+            appliedExchangeRate = appliedExchangeRate,
+            filterId = filterId,
+            isDuplicate = isDuplicate,
+            isExcludedFromSum = isExcludedFromSum
         )
     }
 
@@ -63,7 +70,10 @@ data class LogEntity(
                 extractedAmountKRW = log.extractedAmountKRW,
                 originalCurrencyCode = log.originalCurrencyCode,
                 originalForeignAmount = log.originalForeignAmount,
-                appliedExchangeRate = log.appliedExchangeRate
+                appliedExchangeRate = log.appliedExchangeRate,
+                filterId = log.filterId,
+                isDuplicate = log.isDuplicate,
+                isExcludedFromSum = log.isExcludedFromSum
             )
         }
     }

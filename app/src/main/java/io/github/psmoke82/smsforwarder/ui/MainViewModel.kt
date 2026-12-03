@@ -11,6 +11,7 @@ import io.github.psmoke82.smsforwarder.data.local.AppDatabase
 import io.github.psmoke82.smsforwarder.data.repository.ExecutionMode
 import io.github.psmoke82.smsforwarder.data.repository.ForwarderRepository
 import io.github.psmoke82.smsforwarder.data.repository.ForwarderRepositoryImpl
+import io.github.psmoke82.smsforwarder.data.repository.SummationAdjuster
 import io.github.psmoke82.smsforwarder.data.repository.UserPreferencesRepository
 import io.github.psmoke82.smsforwarder.domain.model.Filter
 import io.github.psmoke82.smsforwarder.domain.model.ForwardLog
@@ -355,6 +356,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val end = SummationPeriodEngine.getNextMonthlyCycleStart(month.periodStartTimestamp, filter)
         val names = listOf(filter.name, month.filterName).distinct()
         return repository.getSummedLogsInRange(names, month.periodStartTimestamp, end)
+    }
+
+    private val summationAdjuster by lazy {
+        SummationAdjuster(AppDatabase.getInstance(getApplication()))
+    }
+
+    /**
+     * Leaves a log's amount out of the monthly/yearly totals ([excluded] = true) or counts it again.
+     * [onResult] gets a short message for a toast.
+     */
+    fun setLogExcludedFromSum(logId: Long, excluded: Boolean, onResult: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            val message = when (val result = summationAdjuster.setExcluded(logId, excluded)) {
+                SummationAdjuster.Result.Changed -> {
+                    refreshWidgets()
+                    if (excluded) "합산에서 제외했습니다." else "다시 합산에 포함했습니다."
+                }
+                SummationAdjuster.Result.Unchanged -> if (excluded) "이미 합산에서 제외된 기록입니다." else "이미 합산에 포함된 기록입니다."
+                is SummationAdjuster.Result.Failed -> result.reason
+            }
+            onResult(message)
+        }
+    }
+
+    /** Sets the total of one month row (current or past) and reports a short message for a toast. */
+    fun setMonthTotal(month: MonthlySummaryEntry, newTotal: Long, onResult: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            val message = when (val result = summationAdjuster.setMonthTotal(month.filterId, month.periodLabel, month.periodStartTimestamp, newTotal)) {
+                SummationAdjuster.Result.Changed -> {
+                    refreshWidgets()
+                    "${month.periodLabel} 합계를 수정했습니다."
+                }
+                SummationAdjuster.Result.Unchanged -> "변경된 금액이 없습니다."
+                is SummationAdjuster.Result.Failed -> result.reason
+            }
+            onResult(message)
+        }
     }
 
     fun deleteMonthlySummary(filterId: Long, periodLabel: String, summaryId: Long = 0L) {

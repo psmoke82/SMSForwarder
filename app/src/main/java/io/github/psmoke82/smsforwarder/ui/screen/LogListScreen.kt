@@ -2,6 +2,7 @@ package io.github.psmoke82.smsforwarder.ui.screen
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
@@ -35,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
@@ -54,9 +57,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.psmoke82.smsforwarder.domain.model.ForwardLog
 import io.github.psmoke82.smsforwarder.ui.MainViewModel
+import io.github.psmoke82.smsforwarder.ui.components.SumExcludedBadge
 import io.github.psmoke82.smsforwarder.utils.ContactUtils
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -189,7 +194,14 @@ fun LogListScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filteredLogs, key = { it.id }) { log ->
-                        LogItemCard(log = log)
+                        LogItemCard(
+                            log = log,
+                            onToggleExcluded = { target ->
+                                viewModel.setLogExcludedFromSum(target.id, !target.isExcludedFromSum) { message ->
+                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -198,13 +210,14 @@ fun LogListScreen(
 }
 
 @Composable
-fun LogItemCard(log: ForwardLog) {
+fun LogItemCard(log: ForwardLog, onToggleExcluded: ((ForwardLog) -> Unit)? = null) {
     var expanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val formattedTime = remember(log.timestamp) {
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(log.timestamp))
     }
+    val isSummed = log.isSummationEnabled && log.extractedAmountKRW != 0L
     val formattedRecipient = remember(log.recipientNumber) {
         ContactUtils.getFormattedNumberWithContact(context, log.recipientNumber)
     }
@@ -234,7 +247,34 @@ fun LogItemCard(log: ForwardLog) {
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
+                    if (isSummed && log.isExcludedFromSum) {
+                        SumExcludedBadge()
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    if (log.isDuplicate) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "중복",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    } else Surface(
                         shape = MaterialTheme.shapes.extraSmall,
                         color = if (log.isSuccess)
                             MaterialTheme.colorScheme.primaryContainer
@@ -281,7 +321,7 @@ fun LogItemCard(log: ForwardLog) {
 
             AnimatedVisibility(visible = expanded) {
                 Column(modifier = Modifier.padding(top = 8.dp)) {
-                    if (log.isSummationEnabled && log.extractedAmountKRW != 0L) {
+                    if (isSummed) {
                         val amountText = remember(log.extractedAmountKRW, log.originalCurrencyCode, log.originalForeignAmount, log.appliedExchangeRate) {
                             val krwFormatted = java.text.NumberFormat.getNumberInstance(Locale.KOREA).format(log.extractedAmountKRW)
                             val code = log.originalCurrencyCode
@@ -301,16 +341,48 @@ fun LogItemCard(log: ForwardLog) {
                                 "인식된 금액: ${krwFormatted}원"
                             }
                         }
-                        Text(
-                            text = amountText,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.error
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = amountText,
+                                modifier = Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    textDecoration = if (log.isExcludedFromSum) TextDecoration.LineThrough else null
+                                ),
+                                color = if (log.isExcludedFromSum) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
+                            )
+                            if (log.isExcludedFromSum) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                SumExcludedBadge()
+                            }
+                            if (onToggleExcluded != null) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                // A bordered button at the row's end, so it does not read as part of the message text.
+                                OutlinedButton(
+                                    onClick = { onToggleExcluded(log) },
+                                    modifier = Modifier.height(32.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (log.isExcludedFromSum) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = if (log.isExcludedFromSum) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    )
+                                ) {
+                                    Text(
+                                        text = if (log.isExcludedFromSum) "다시 합산" else "합산제외",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                     }
 
                     Text(
-                        text = "전달 메시지:\n${log.parsedMessage}",
+                        text = "전달 메시지:\n${log.parsedMessage.ifBlank { "(전송 안 함)" }}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )

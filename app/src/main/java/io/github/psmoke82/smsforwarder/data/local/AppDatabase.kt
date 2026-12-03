@@ -15,7 +15,7 @@ import io.github.psmoke82.smsforwarder.data.local.entity.LogEntity
 
 @Database(
     entities = [FilterEntity::class, LogEntity::class, FilterMonthlySummaryEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -144,6 +144,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Duplicate/exclusion flags and the filter id on each log, for summation corrections. */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `forward_logs` ADD COLUMN `filterId` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `forward_logs` ADD COLUMN `isDuplicate` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `forward_logs` ADD COLUMN `isExcludedFromSum` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -153,7 +162,7 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                     // No destructive fallback: a missing migration must crash loudly in
                     // testing rather than silently wipe filters, totals and logs in the field.
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                 INSTANCE = instance
                 instance

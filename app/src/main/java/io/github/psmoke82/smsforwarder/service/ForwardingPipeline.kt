@@ -118,6 +118,37 @@ object ForwardingPipeline {
             AmountExtractionResult(amountKRW = 0L)
         }
 
+        // The same notification can come back much later (card apps re-post it, or the listener
+        // replays active notifications on reconnect) with its original post time intact, which the
+        // short in-memory window above cannot catch. Record it as a duplicate instead of sending
+        // and summing it again; the user can still count it from the log or the monthly popup.
+        if (database.logDao().hasSameMessage(initialFilter.id, initialFilter.name, message.timestamp, message.body)) {
+            Log.w(TAG, "[중복 알림 차단] 필터 '${initialFilter.name}'로 이미 처리된 알림(같은 시각·내용)이 다시 들어왔습니다.")
+            database.logDao().insertLog(
+                LogEntity(
+                    timestamp = message.timestamp,
+                    filterName = initialFilter.name,
+                    appName = message.appName,
+                    packageName = message.packageName,
+                    rawTitle = message.title,
+                    rawBody = message.body,
+                    parsedMessage = "",
+                    recipientNumber = initialFilter.recipientPhoneNumber,
+                    isSuccess = false,
+                    errorMessage = "이미 처리된 알림이 다시 들어와 전송과 합산을 하지 않았습니다.",
+                    isSummationEnabled = initialFilter.isSummationEnabled,
+                    extractedAmountKRW = extraction.amountKRW,
+                    originalCurrencyCode = extraction.currencyCode,
+                    originalForeignAmount = extraction.foreignAmount,
+                    appliedExchangeRate = extraction.exchangeRate,
+                    filterId = initialFilter.id,
+                    isDuplicate = true,
+                    isExcludedFromSum = true
+                )
+            )
+            return
+        }
+
         // From here on the amount is committed to the totals, so the send and the log row must
         // follow even if the surrounding coroutine is cancelled — otherwise a total could grow
         // with no matching log entry or forwarded message.
@@ -161,7 +192,8 @@ object ForwardingPipeline {
                     extractedAmountKRW = extraction.amountKRW,
                     originalCurrencyCode = extraction.currencyCode,
                     originalForeignAmount = extraction.foreignAmount,
-                    appliedExchangeRate = extraction.exchangeRate
+                    appliedExchangeRate = extraction.exchangeRate,
+                    filterId = currentFilter.id
                 )
             )
             WidgetUpdater.notifyLogInserted(context, currentFilter.name)

@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
@@ -30,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.psmoke82.smsforwarder.domain.model.Filter
@@ -259,6 +263,7 @@ fun MonthlySummaryScreen(
     val expandedYears = remember { mutableStateMapOf<String, Boolean>() }
 
     var summaryToDelete by remember { mutableStateOf<MonthlySummaryEntry?>(null) }
+    var monthToEdit by remember { mutableStateOf<MonthlySummaryEntry?>(null) }
     var monthToShow by remember { mutableStateOf<MonthlySummaryEntry?>(null) }
     var filterGroupToDelete by remember { mutableStateOf<FilterGroup?>(null) }
 
@@ -297,16 +302,69 @@ fun MonthlySummaryScreen(
             val endExclusive = SummationPeriodEngine.getNextMonthlyCycleStart(month.periodStartTimestamp, filter)
             val rangeFormat = SimpleDateFormat("yy.MM.dd", Locale.KOREA)
             // Keyed by month so a different month never reuses the previous month's loaded rows.
+            // Read the month's total from the live groups so it follows exclusions made in the popup.
+            val liveTotal = filterGroups.firstOrNull { it.filterId == month.filterId }
+                ?.years?.flatMap { it.months }
+                ?.firstOrNull { it.periodLabel == month.periodLabel }
+                ?.totalAmount ?: month.totalAmount
             key(month.filterId, month.periodLabel) {
                 MonthTransactionsDialog(
                     title = "${filter.name} · ${month.periodLabel}",
                     subtitle = "${rangeFormat.format(Date(month.periodStartTimestamp))} ~ " +
-                        "${rangeFormat.format(Date(endExclusive - 1))} · 합산 ${NumberFormat.getNumberInstance(Locale.KOREA).format(month.totalAmount)}원",
+                        "${rangeFormat.format(Date(endExclusive - 1))} · 합산 ${NumberFormat.getNumberInstance(Locale.KOREA).format(liveTotal)}원",
                     loadTransactions = { viewModel.loadMonthTransactions(filter, month) },
+                    onToggleExcluded = { log, onDone ->
+                        viewModel.setLogExcludedFromSum(log.id, !log.isExcludedFromSum) { message ->
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            onDone()
+                        }
+                    },
                     onDismiss = { monthToShow = null }
                 )
             }
         }
+    }
+
+    // Dialog: set one month's total (current or past month)
+    monthToEdit?.let { month ->
+        var amountText by remember(month.filterId, month.periodLabel) {
+            mutableStateOf(month.totalAmount.coerceAtLeast(0L).toString())
+        }
+        AlertDialog(
+            onDismissRequest = { monthToEdit = null },
+            title = { Text("${month.periodLabel} 합계 수정", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        "'${month.filterName}'의 ${month.periodLabel} 합계를 입력한 금액으로 바꿉니다. " +
+                            "올해 합계도 바뀐 차이만큼 함께 조정됩니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.padding(top = 8.dp))
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { input -> amountText = input.filter { it.isDigit() }.take(13) },
+                        label = { Text("합계 금액 (원)") },
+                        singleLine = true,
+                        visualTransformation = NumberCommaTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val newTotal = amountText.toLongOrNull() ?: 0L
+                    monthToEdit = null
+                    viewModel.setMonthTotal(month, newTotal) { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("저장") }
+            },
+            dismissButton = {
+                TextButton(onClick = { monthToEdit = null }) { Text("취소") }
+            }
+        )
     }
 
     // Dialog: Delete single monthly entry
@@ -431,6 +489,9 @@ fun MonthlySummaryScreen(
                         },
                         onMonthClick = { monthEntry ->
                             monthToShow = monthEntry
+                        },
+                        onEditMonth = { monthEntry ->
+                            monthToEdit = monthEntry
                         }
                     )
                 }
@@ -449,7 +510,8 @@ private fun FilterGroupCard(
     onToggleYear: (String) -> Unit,
     onDeleteAllForFilter: () -> Unit,
     onDeleteMonth: (MonthlySummaryEntry) -> Unit,
-    onMonthClick: (MonthlySummaryEntry) -> Unit
+    onMonthClick: (MonthlySummaryEntry) -> Unit,
+    onEditMonth: (MonthlySummaryEntry) -> Unit
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
 
@@ -573,6 +635,17 @@ private fun FilterGroupCard(
                                                 )
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
+                                            IconButton(
+                                                onClick = { onEditMonth(month) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = "월별 합계 수정",
+                                                    tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                             IconButton(
                                                 onClick = { onDeleteMonth(month) },
                                                 modifier = Modifier.size(28.dp)

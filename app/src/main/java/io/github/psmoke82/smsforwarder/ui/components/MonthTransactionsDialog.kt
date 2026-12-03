@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,13 +53,15 @@ private data class TransactionRow(
 /**
  * Popup listing each payment summed into one month: "MM/dd - merchant - amount", newest first.
  * Tapping the 날짜 or 금액 header sorts by that column and toggles the direction;
- * tapping a row shows the full original message under it.
+ * tapping a row shows the full original message under it, with a button that leaves the payment
+ * out of the totals (or counts it again). Excluded rows stay listed, struck through.
  */
 @Composable
 fun MonthTransactionsDialog(
     title: String,
     subtitle: String,
     loadTransactions: suspend () -> List<ForwardLog>,
+    onToggleExcluded: (log: ForwardLog, onDone: () -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
@@ -65,13 +70,14 @@ fun MonthTransactionsDialog(
     var ascending by remember { mutableStateOf(false) }
     val expandedIds = remember { mutableStateMapOf<Long, Boolean>() }
     val listState = rememberLazyListState()
+    var reloadCount by remember { mutableIntStateOf(0) }
 
     // A keyed LazyColumn keeps the previously first row in view after re-sorting; jump to the top instead.
     LaunchedEffect(sortKey, ascending) {
         listState.scrollToItem(0)
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloadCount) {
         val dateFormat = SimpleDateFormat("MM/dd", Locale.KOREA)
         rows = loadTransactions().map { log ->
             TransactionRow(
@@ -173,25 +179,35 @@ fun MonthTransactionsDialog(
                                         modifier = Modifier.width(56.dp),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
                                     )
-                                    Text(
-                                        row.merchant,
+                                    Row(
                                         modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            row.merchant,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                            color = if (row.log.isExcludedFromSum) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (row.log.isExcludedFromSum) {
+                                            SumExcludedBadge(modifier = Modifier.padding(start = 4.dp))
+                                        }
+                                    }
                                     Text(
                                         "${numberFormat.format(row.log.extractedAmountKRW)}원",
                                         modifier = Modifier.width(96.dp),
                                         textAlign = TextAlign.End,
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.Medium,
+                                            textDecoration = if (row.log.isExcludedFromSum) TextDecoration.LineThrough else null
                                         ),
-                                        color = if (row.log.extractedAmountKRW < 0) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
+                                        color = when {
+                                            row.log.isExcludedFromSum -> MaterialTheme.colorScheme.outline
+                                            row.log.extractedAmountKRW < 0 -> MaterialTheme.colorScheme.error
+                                            else -> MaterialTheme.colorScheme.onSurface
                                         }
                                     )
                                 }
@@ -202,6 +218,24 @@ fun MonthTransactionsDialog(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (row.log.isDuplicate) {
+                                        Text(
+                                            "같은 알림이 다시 들어와 자동으로 합산에서 제외된 기록입니다.",
+                                            modifier = Modifier.padding(start = 56.dp, top = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { onToggleExcluded(row.log) { reloadCount++ } },
+                                        modifier = Modifier.padding(start = 48.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    ) {
+                                        Text(
+                                            if (row.log.isExcludedFromSum) "합산 제외 취소 (다시 합산)" else "합산에서 제외",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -211,13 +245,14 @@ fun MonthTransactionsDialog(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        val excludedCount = current.count { it.log.isExcludedFromSum }
                         Text(
-                            "${current.size}건",
+                            if (excludedCount > 0) "${current.size}건 (제외 ${excludedCount}건)" else "${current.size}건",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "목록 합계 ${numberFormat.format(current.sumOf { it.log.extractedAmountKRW })}원",
+                            "목록 합계 ${numberFormat.format(current.filterNot { it.log.isExcludedFromSum }.sumOf { it.log.extractedAmountKRW })}원",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
