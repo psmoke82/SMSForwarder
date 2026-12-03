@@ -131,16 +131,9 @@ dependencies {
     implementation(libs.core.ktx)
     ksp(libs.androidx.room.compiler)
 
-    // DataStore & JSON & Google Drive API
+    // DataStore & JSON
     implementation("com.google.code.gson:gson:2.10.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
-    implementation("com.google.apis:google-api-services-drive:v3-rev20230822-2.0.0") {
-        exclude(group = "org.apache.httpcomponents")
-    }
-    implementation("com.google.api-client:google-api-client-android:2.2.0") {
-        exclude(group = "org.apache.httpcomponents")
-    }
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -6,7 +6,6 @@ import android.provider.Settings
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.smsforwarder.data.backup.GoogleDriveBackupManager
 import com.example.smsforwarder.data.backup.LocalBackupManager
 import com.example.smsforwarder.data.local.AppDatabase
 import com.example.smsforwarder.data.repository.ExecutionMode
@@ -19,7 +18,6 @@ import com.example.smsforwarder.domain.model.MonthlySummaryEntry
 import com.example.smsforwarder.domain.parser.SummationPeriodEngine
 import com.example.smsforwarder.service.ForwarderForegroundService
 import com.example.smsforwarder.widget.WidgetUpdater
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -40,10 +38,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val localBackupManager by lazy {
         LocalBackupManager(application)
-    }
-
-    private val googleDriveBackupManager by lazy {
-        GoogleDriveBackupManager(application)
     }
 
     init {
@@ -317,13 +311,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     data class RestoreCounts(val filterCount: Int, val summaryCount: Int) {
         /** "3개의 필터" / "3개의 필터와 12건의 금액합산 내역" */
-        fun toMessage(prefix: String = ""): String {
+        fun toMessage(): String {
             val body = if (summaryCount > 0) {
                 "${filterCount}개의 필터와 ${summaryCount}건의 금액합산 내역"
             } else {
                 "${filterCount}개의 필터"
             }
-            return "$prefix${body}를 복원했습니다."
+            return "${body}를 복원했습니다."
         }
     }
 
@@ -348,59 +342,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onResult(true, counts.toMessage())
             } else {
                 onResult(false, result.exceptionOrNull()?.localizedMessage)
-            }
-        }
-    }
-
-    // Google Drive Backup & Restore
-    fun uploadDriveBackup(account: GoogleSignInAccount, onResult: (Boolean, String?, Throwable?) -> Unit) {
-        viewModelScope.launch {
-            val (currentFilters, currentSummaries) = snapshotForBackup()
-            val result = googleDriveBackupManager.uploadBackup(account, currentFilters, currentSummaries)
-            if (result.isSuccess) {
-                onResult(true, "Google Drive에 백업이 성공적으로 저장되었습니다.", null)
-            } else {
-                val ex = result.exceptionOrNull()
-                onResult(false, ex?.localizedMessage ?: ex?.toString(), ex)
-            }
-        }
-    }
-
-    fun downloadDriveBackup(account: GoogleSignInAccount, onResult: (Boolean, String?, Throwable?) -> Unit) {
-        viewModelScope.launch {
-            val result = googleDriveBackupManager.downloadBackup(account)
-            if (result.isSuccess) {
-                val counts = applyImportResult(result.getOrThrow())
-                onResult(true, counts.toMessage("Google Drive에서 "), null)
-            } else {
-                val ex = result.exceptionOrNull()
-                onResult(false, ex?.localizedMessage ?: ex?.toString(), ex)
-            }
-        }
-    }
-
-    fun uploadDriveBackupByEmail(accountEmail: String, onResult: (Boolean, String?, Throwable?) -> Unit) {
-        viewModelScope.launch {
-            val (currentFilters, currentSummaries) = snapshotForBackup()
-            val result = googleDriveBackupManager.uploadBackupByEmail(accountEmail, currentFilters, currentSummaries)
-            if (result.isSuccess) {
-                onResult(true, "Google Drive에 백업이 성공적으로 저장되었습니다.", null)
-            } else {
-                val ex = result.exceptionOrNull()
-                onResult(false, ex?.localizedMessage ?: ex?.toString(), ex)
-            }
-        }
-    }
-
-    fun downloadDriveBackupByEmail(accountEmail: String, onResult: (Boolean, String?, Throwable?) -> Unit) {
-        viewModelScope.launch {
-            val result = googleDriveBackupManager.downloadBackupByEmail(accountEmail)
-            if (result.isSuccess) {
-                val counts = applyImportResult(result.getOrThrow())
-                onResult(true, counts.toMessage("Google Drive에서 "), null)
-            } else {
-                val ex = result.exceptionOrNull()
-                onResult(false, ex?.localizedMessage ?: ex?.toString(), ex)
             }
         }
     }

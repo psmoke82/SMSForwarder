@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- **제거**: Google Drive 클라우드 백업/복구 기능. Google Cloud 콘솔 OAuth 등록이 패키지명에 묶여 있어 유지 부담이 컸음. 백업 화면의 Drive 섹션, `GoogleDriveBackupManager`, Play Services Auth·Drive API 의존성 삭제. 로컬 파일 백업과 구글 계정 자동 백업은 그대로 유지
+
 - **개발 스크립트**: `scripts/verify.sh`가 기기의 모든 사용자(보조 프로필 포함)에 설치하던 `installDebug` 대신 `adb install --user 0`으로 기본 사용자에만 설치하도록 변경. 보조 프로필 사본이 삼성월렛 악성앱 검사 목록에 중복 표시되던 원인
 
 ---
