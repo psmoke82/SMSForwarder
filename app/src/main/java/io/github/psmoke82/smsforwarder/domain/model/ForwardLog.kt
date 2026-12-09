@@ -21,5 +21,7 @@ data class ForwardLog(
     /** Same notification seen again (same post time and text); not forwarded and not summed. */
     val isDuplicate: Boolean = false,
     /** Amount left out of the monthly/yearly totals, automatically (duplicate) or by the user. */
-    val isExcludedFromSum: Boolean = false
+    val isExcludedFromSum: Boolean = false,
+    /** Not sent because forwarding was switched off; waiting to be resent or dropped by the user. */
+    val isHeld: Boolean = false
 )

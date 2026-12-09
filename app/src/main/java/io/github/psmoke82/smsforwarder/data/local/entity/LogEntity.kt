@@ -26,7 +26,8 @@ data class LogEntity(
     val appliedExchangeRate: Double? = null,
     @ColumnInfo(defaultValue = "0") val filterId: Long = 0L,
     @ColumnInfo(defaultValue = "0") val isDuplicate: Boolean = false,
-    @ColumnInfo(defaultValue = "0") val isExcludedFromSum: Boolean = false
+    @ColumnInfo(defaultValue = "0") val isExcludedFromSum: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isHeld: Boolean = false
 ) {
     fun toDomain(): ForwardLog {
         return ForwardLog(
@@ -48,7 +49,8 @@ data class LogEntity(
             appliedExchangeRate = appliedExchangeRate,
             filterId = filterId,
             isDuplicate = isDuplicate,
-            isExcludedFromSum = isExcludedFromSum
+            isExcludedFromSum = isExcludedFromSum,
+            isHeld = isHeld
         )
     }
 
@@ -73,7 +75,8 @@ data class LogEntity(
                 appliedExchangeRate = log.appliedExchangeRate,
                 filterId = log.filterId,
                 isDuplicate = log.isDuplicate,
-                isExcludedFromSum = log.isExcludedFromSum
+                isExcludedFromSum = log.isExcludedFromSum,
+                isHeld = log.isHeld
             )
         }
     }

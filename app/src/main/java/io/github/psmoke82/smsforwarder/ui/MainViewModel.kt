@@ -18,6 +18,11 @@ import io.github.psmoke82.smsforwarder.domain.model.ForwardLog
 import io.github.psmoke82.smsforwarder.domain.model.MonthlySummaryEntry
 import io.github.psmoke82.smsforwarder.domain.parser.SummationPeriodEngine
 import io.github.psmoke82.smsforwarder.service.ForwarderForegroundService
+import io.github.psmoke82.smsforwarder.service.ForwardingPipeline
+import io.github.psmoke82.smsforwarder.service.HeldResendResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
 import io.github.psmoke82.smsforwarder.widget.WidgetUpdater
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +48,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            preferencesRepository.executionMode.collect { mode ->
+            // Forwarding switch is combined in so a toggle restarts the service, which re-reads it
+            // and swaps the ongoing notification text.
+            combine(preferencesRepository.executionMode, preferencesRepository.forwardingEnabled) { mode, _ -> mode }
+                .collect { mode ->
                 val context = getApplication<Application>()
                 if (mode == ExecutionMode.FOREGROUND) {
                     ForwarderForegroundService.start(context)
@@ -60,6 +68,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = ExecutionMode.FOREGROUND
         )
+    }
+
+    val forwardingEnabled: StateFlow<Boolean> by lazy {
+        preferencesRepository.forwardingEnabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
+        )
+    }
+
+    val heldLogs: StateFlow<List<ForwardLog>> by lazy {
+        repository.observeHeldLogs().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+    }
+
+    fun setForwardingEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setForwardingEnabled(enabled) }
+    }
+
+    /** Runs in the process-wide pipeline scope so closing the screen does not stop a resend midway. */
+    fun resendHeld(selectedIds: Set<Long>, onDone: (HeldResendResult) -> Unit) {
+        val context = getApplication<Application>()
+        ForwardingPipeline.launch {
+            val result = ForwardingPipeline.resendHeld(context, selectedIds)
+            withContext(Dispatchers.Main) { onDone(result) }
+        }
     }
 
     val filters: StateFlow<List<Filter>> by lazy {

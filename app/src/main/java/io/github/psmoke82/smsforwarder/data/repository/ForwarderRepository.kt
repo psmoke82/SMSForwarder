@@ -23,6 +23,7 @@ interface ForwarderRepository {
     suspend fun deleteFilter(filter: Filter)
 
     fun getAllLogs(): Flow<List<ForwardLog>>
+    fun observeHeldLogs(): Flow<List<ForwardLog>>
     suspend fun addLog(log: ForwardLog): Long
     suspend fun clearLogs()
     suspend fun getLogCounts(filterName: String?, sinceTimestamp: Long): LogCountResult
@@ -99,6 +100,9 @@ class ForwarderRepositoryImpl(
             list.map { it.toDomain() }
         }
     }
+
+    override fun observeHeldLogs(): Flow<List<ForwardLog>> =
+        logDao.observeHeldLogs().map { list -> list.map { it.toDomain() } }
 
     override suspend fun addLog(log: ForwardLog): Long {
         val entity = LogEntity.fromDomain(log)

@@ -6,6 +6,9 @@ import io.github.psmoke82.smsforwarder.data.local.AppDatabase
 import io.github.psmoke82.smsforwarder.data.local.entity.FilterMonthlySummaryEntity
 import io.github.psmoke82.smsforwarder.data.local.entity.LogEntity
 import io.github.psmoke82.smsforwarder.data.repository.ExchangeRateRepositoryImpl
+import io.github.psmoke82.smsforwarder.data.repository.UserPreferencesRepository
+import io.github.psmoke82.smsforwarder.domain.held.HELD_DISCARDED_MESSAGE
+import io.github.psmoke82.smsforwarder.domain.held.HeldResendPlanner
 import io.github.psmoke82.smsforwarder.domain.model.Filter
 import io.github.psmoke82.smsforwarder.domain.parser.AmountExtractionResult
 import io.github.psmoke82.smsforwarder.domain.parser.AmountExtractor
@@ -21,12 +24,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+data class HeldResendResult(val sent: Int, val failed: Int, val discarded: Int)
 
 /** One incoming message, normalized from either an SMS broadcast or a posted notification. */
 data class IncomingMessage(
@@ -64,6 +72,40 @@ object ForwardingPipeline {
         } catch (e: Exception) {
             Log.e(TAG, "[메시지 처리 중 오류 발생]", e)
         }
+    }
+
+    private val resendMutex = Mutex()
+
+    /**
+     * Sends the user's chosen held messages oldest first, exactly as stored, and settles the rest
+     * as not sent. Rows are updated in place, never re-inserted, so nothing is summed twice.
+     * The mutex plus the per-row [LogDao.isStillHeld] check keep a double tap from sending twice.
+     */
+    suspend fun resendHeld(context: Context, selectedIds: Set<Long>): HeldResendResult = resendMutex.withLock {
+        val appContext = context.applicationContext
+        val logDao = AppDatabase.getInstance(appContext).logDao()
+        val plan = HeldResendPlanner.plan(logDao.getHeldLogs().map { it.toDomain() }, selectedIds)
+        val smsSender = SmsSender(appContext)
+        var sent = 0
+        var failed = 0
+        var discarded = 0
+
+        withContext(NonCancellable) {
+            for (item in plan.toSend) {
+                if (!logDao.isStillHeld(item.logId)) continue
+                val result = smsSender.sendSms(item.recipientNumber, item.message)
+                logDao.markHeldResult(item.logId, result.isSuccess, result.exceptionOrNull()?.localizedMessage)
+                if (result.isSuccess) sent++ else failed++
+            }
+            for (id in plan.toDiscard) {
+                if (!logDao.isStillHeld(id)) continue
+                logDao.markHeldResult(id, false, HELD_DISCARDED_MESSAGE)
+                discarded++
+            }
+        }
+        WidgetUpdater.refreshAll(appContext)
+        Log.i(TAG, "[보류 문자 처리] 전송 $sent, 실패 $failed, 보내지 않음 $discarded")
+        HeldResendResult(sent, failed, discarded)
     }
 
     suspend fun process(context: Context, message: IncomingMessage) {
@@ -173,6 +215,33 @@ object ForwardingPipeline {
             )
             val parsedMessage = templateParser.parse(currentFilter.messageTemplate, meta)
             Log.d(TAG, "[3단계: 템플릿 가공 완료] 최종 전달 문자: ${SensitiveLog.text(parsedMessage)}")
+
+            if (!UserPreferencesRepository(context).forwardingEnabled.first()) {
+                database.logDao().insertLog(
+                    LogEntity(
+                        timestamp = message.timestamp,
+                        filterName = currentFilter.name,
+                        appName = message.appName,
+                        packageName = message.packageName,
+                        rawTitle = message.title,
+                        rawBody = message.body,
+                        parsedMessage = parsedMessage,
+                        recipientNumber = currentFilter.recipientPhoneNumber,
+                        isSuccess = false,
+                        errorMessage = null,
+                        isSummationEnabled = currentFilter.isSummationEnabled,
+                        extractedAmountKRW = extraction.amountKRW,
+                        originalCurrencyCode = extraction.currencyCode,
+                        originalForeignAmount = extraction.foreignAmount,
+                        appliedExchangeRate = extraction.exchangeRate,
+                        filterId = currentFilter.id,
+                        isHeld = true
+                    )
+                )
+                WidgetUpdater.notifyLogInserted(context, currentFilter.name)
+                Log.i(TAG, "[포워딩 꺼짐] 필터 '${currentFilter.name}' 문자를 보내지 않고 보류함에 저장")
+                return@withContext
+            }
 
             val sendResult = smsSender.sendSms(currentFilter.recipientPhoneNumber, parsedMessage)
 

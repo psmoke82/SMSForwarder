@@ -74,6 +74,7 @@ import io.github.psmoke82.smsforwarder.domain.model.Filter
 import io.github.psmoke82.smsforwarder.findActivity
 import io.github.psmoke82.smsforwarder.ui.MainViewModel
 import io.github.psmoke82.smsforwarder.ui.components.FilterDetailDialog
+import io.github.psmoke82.smsforwarder.ui.components.HeldMessagesDialog
 import io.github.psmoke82.smsforwarder.utils.ContactUtils
 import kotlinx.coroutines.delay
 import io.github.psmoke82.smsforwarder.MainActivity
@@ -165,6 +166,9 @@ fun FilterListScreen(
 ) {
     val filters by viewModel.filters.collectAsState()
     val executionMode by viewModel.executionMode.collectAsState()
+    val forwardingEnabled by viewModel.forwardingEnabled.collectAsState()
+    val heldLogs by viewModel.heldLogs.collectAsState()
+    var showHeldDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
@@ -262,8 +266,26 @@ fun FilterListScreen(
         )
     }
 
+    if (showHeldDialog && heldLogs.isNotEmpty()) {
+        HeldMessagesDialog(
+            held = heldLogs,
+            onSend = { ids ->
+                showHeldDialog = false
+                viewModel.resendHeld(ids) { r ->
+                    val parts = mutableListOf<String>()
+                    if (r.sent > 0 || (r.failed == 0 && r.discarded == 0)) parts += "보류 문자 ${r.sent}건 전송"
+                    if (r.failed > 0) parts += "실패 ${r.failed}건"
+                    if (r.discarded > 0) parts += "보내지 않음 ${r.discarded}건"
+                    Toast.makeText(context, parts.joinToString(", "), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showHeldDialog = false }
+        )
+    }
+
     Scaffold(
         topBar = {
+            Column {
             TopAppBar(
                 title = { Text("SMSForwarder") },
                 navigationIcon = {
@@ -275,6 +297,15 @@ fun FilterListScreen(
                     }
                 },
                 actions = {
+                    Text("포워딩", style = MaterialTheme.typography.labelMedium)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Switch(
+                        checked = forwardingEnabled,
+                        onCheckedChange = { on ->
+                            viewModel.setForwardingEnabled(on)
+                            if (on && heldLogs.isNotEmpty()) showHeldDialog = true
+                        }
+                    )
                     IconButton(onClick = onAddFilter) {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -283,6 +314,31 @@ fun FilterListScreen(
                     }
                 }
             )
+                if (!forwardingEnabled || heldLogs.isNotEmpty()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clickable(enabled = heldLogs.isNotEmpty()) { showHeldDialog = true },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (forwardingEnabled) MaterialTheme.colorScheme.tertiaryContainer
+                            else MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Text(
+                            text = if (!forwardingEnabled)
+                                "포워딩 꺼짐 · 문자는 보내지 않고 보류함에 쌓입니다 (보류 ${heldLogs.size}건)"
+                            else
+                                "보류된 문자 ${heldLogs.size}건 · 눌러서 확인",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (forwardingEnabled) MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
         }
     ) { innerPadding ->
         LazyColumn(

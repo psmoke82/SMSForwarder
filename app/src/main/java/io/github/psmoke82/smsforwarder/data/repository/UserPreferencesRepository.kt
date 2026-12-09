@@ -3,6 +3,7 @@ package io.github.psmoke82.smsforwarder.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -19,6 +20,22 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class UserPreferencesRepository(private val context: Context) {
 
     private val EXECUTION_MODE_KEY = stringPreferencesKey("execution_mode")
+    private val FORWARDING_ENABLED_KEY = booleanPreferencesKey("forwarding_enabled")
+
+    /**
+     * Master switch for sending (#7). Off: messages are still matched, summed and built, but kept
+     * as held logs instead of being sent. Deliberately not part of backups, so a restore can never
+     * leave forwarding silently off.
+     */
+    val forwardingEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[FORWARDING_ENABLED_KEY] ?: true
+    }
+
+    suspend fun setForwardingEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[FORWARDING_ENABLED_KEY] = enabled
+        }
+    }
 
     val executionMode: Flow<ExecutionMode> = context.dataStore.data.map { prefs ->
         val modeStr = prefs[EXECUTION_MODE_KEY] ?: ExecutionMode.FOREGROUND.name

@@ -26,6 +26,7 @@ interface LogDao {
         FROM forward_logs
         WHERE timestamp >= :sinceTimestamp
           AND isDuplicate = 0
+          AND isHeld = 0
           AND (:filterName IS NULL OR filterName = :filterName)
     """)
     suspend fun getLogCounts(filterName: String?, sinceTimestamp: Long): LogCountResult
@@ -61,6 +62,20 @@ interface LogDao {
     """)
     suspend fun hasSameMessage(filterId: Long, filterName: String, timestamp: Long, rawBody: String): Boolean
 
+    /** Messages kept back while forwarding was off, oldest first. */
+    @Query("SELECT * FROM forward_logs WHERE isHeld = 1 ORDER BY timestamp ASC, id ASC")
+    suspend fun getHeldLogs(): List<LogEntity>
+
+    @Query("SELECT * FROM forward_logs WHERE isHeld = 1 ORDER BY timestamp ASC, id ASC")
+    fun observeHeldLogs(): Flow<List<LogEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM forward_logs WHERE id = :id AND isHeld = 1)")
+    suspend fun isStillHeld(id: Long): Boolean
+
+    /** Settles a held message: sent (success/failure) or dropped. No-op if it is no longer held. */
+    @Query("UPDATE forward_logs SET isHeld = 0, isSuccess = :isSuccess, errorMessage = :errorMessage WHERE id = :id AND isHeld = 1")
+    suspend fun markHeldResult(id: Long, isSuccess: Boolean, errorMessage: String?)
+
     @Query("SELECT * FROM forward_logs WHERE id = :id")
     suspend fun getLogById(id: Long): LogEntity?
 
@@ -72,7 +87,8 @@ interface LogDao {
 
     @Query("""
         DELETE FROM forward_logs 
-        WHERE id NOT IN (
+        WHERE isHeld = 0
+          AND id NOT IN (
             SELECT id FROM forward_logs 
             ORDER BY timestamp DESC 
             LIMIT 20000
