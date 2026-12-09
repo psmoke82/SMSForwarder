@@ -14,11 +14,18 @@ class SmsNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         Log.i(TAG, "[알림 접근 서비스 연결 성공] StatusBarNotification 감시 시작됨")
+        RoamingMonitor.start(this)
+    }
+
+    override fun onDestroy() {
+        RoamingMonitor.stop()
+        super.onDestroy()
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         Log.w(TAG, "[알림 접근 서비스 연결 해제됨]")
+        RoamingMonitor.stop()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {

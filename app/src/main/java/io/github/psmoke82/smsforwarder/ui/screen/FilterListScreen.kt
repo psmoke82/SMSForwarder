@@ -169,6 +169,24 @@ fun FilterListScreen(
     val forwardingEnabled by viewModel.forwardingEnabled.collectAsState()
     val heldLogs by viewModel.heldLogs.collectAsState()
     var showHeldDialog by remember { mutableStateOf(false) }
+    val isRoaming by viewModel.isRoaming.collectAsState()
+    val holdWhileRoaming by viewModel.holdWhileRoaming.collectAsState()
+    val openHeldRequest by viewModel.openHeldRequest.collectAsState()
+    val roamingHold = holdWhileRoaming && isRoaming
+    LaunchedEffect(openHeldRequest) {
+        if (openHeldRequest) {
+            showHeldDialog = true
+            viewModel.consumeOpenHeld()
+        }
+    }
+    val screenLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(screenLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) viewModel.refreshRoaming()
+        }
+        screenLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { screenLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
@@ -314,25 +332,26 @@ fun FilterListScreen(
                     }
                 }
             )
-                if (!forwardingEnabled || heldLogs.isNotEmpty()) {
+                if (!forwardingEnabled || roamingHold || heldLogs.isNotEmpty()) {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clickable(enabled = heldLogs.isNotEmpty()) { showHeldDialog = true },
                         colors = CardDefaults.cardColors(
-                            containerColor = if (forwardingEnabled) MaterialTheme.colorScheme.tertiaryContainer
+                            containerColor = if (forwardingEnabled && !roamingHold) MaterialTheme.colorScheme.tertiaryContainer
                             else MaterialTheme.colorScheme.errorContainer
                         )
                     ) {
                         Text(
-                            text = if (!forwardingEnabled)
-                                "포워딩 꺼짐 · 문자는 보내지 않고 보류함에 쌓입니다 (보류 ${heldLogs.size}건)"
-                            else
-                                "보류된 문자 ${heldLogs.size}건 · 눌러서 확인",
+                            text = when {
+                                !forwardingEnabled -> "포워딩 꺼짐 · 문자는 보내지 않고 보류함에 쌓입니다 (보류 ${heldLogs.size}건)"
+                                roamingHold -> "해외 로밍 중 · 문자는 보내지 않고 보류함에 쌓입니다 (보류 ${heldLogs.size}건)"
+                                else -> "보류된 문자 ${heldLogs.size}건 · 눌러서 확인"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (forwardingEnabled) MaterialTheme.colorScheme.onTertiaryContainer
+                            color = if (forwardingEnabled && !roamingHold) MaterialTheme.colorScheme.onTertiaryContainer
                             else MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                         )

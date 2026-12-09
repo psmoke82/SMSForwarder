@@ -7,6 +7,7 @@ import io.github.psmoke82.smsforwarder.data.local.entity.FilterMonthlySummaryEnt
 import io.github.psmoke82.smsforwarder.data.local.entity.LogEntity
 import io.github.psmoke82.smsforwarder.data.repository.ExchangeRateRepositoryImpl
 import io.github.psmoke82.smsforwarder.data.repository.UserPreferencesRepository
+import io.github.psmoke82.smsforwarder.domain.held.ForwardHoldPolicy
 import io.github.psmoke82.smsforwarder.domain.held.HELD_DISCARDED_MESSAGE
 import io.github.psmoke82.smsforwarder.domain.held.HeldResendPlanner
 import io.github.psmoke82.smsforwarder.domain.model.Filter
@@ -104,6 +105,7 @@ object ForwardingPipeline {
             }
         }
         WidgetUpdater.refreshAll(appContext)
+        RoamingMonitor.syncHeldNotice(appContext)
         Log.i(TAG, "[보류 문자 처리] 전송 $sent, 실패 $failed, 보내지 않음 $discarded")
         HeldResendResult(sent, failed, discarded)
     }
@@ -216,7 +218,10 @@ object ForwardingPipeline {
             val parsedMessage = templateParser.parse(currentFilter.messageTemplate, meta)
             Log.d(TAG, "[3단계: 템플릿 가공 완료] 최종 전달 문자: ${SensitiveLog.text(parsedMessage)}")
 
-            if (!UserPreferencesRepository(context).forwardingEnabled.first()) {
+            val prefs = UserPreferencesRepository(context)
+            val forwardingEnabled = prefs.forwardingEnabled.first()
+            val roaming = RoamingMonitor.isRoaming(context)
+            if (ForwardHoldPolicy.shouldHold(forwardingEnabled, prefs.holdWhileRoaming.first(), roaming)) {
                 database.logDao().insertLog(
                     LogEntity(
                         timestamp = message.timestamp,
@@ -239,7 +244,9 @@ object ForwardingPipeline {
                     )
                 )
                 WidgetUpdater.notifyLogInserted(context, currentFilter.name)
-                Log.i(TAG, "[포워딩 꺼짐] 필터 '${currentFilter.name}' 문자를 보내지 않고 보류함에 저장")
+                val reason = if (!forwardingEnabled) "포워딩 꺼짐" else "해외 로밍 중"
+                Log.i(TAG, "[$reason] 필터 '${currentFilter.name}' 문자를 보내지 않고 보류함에 저장")
+                RoamingMonitor.syncHeldNotice(context)
                 return@withContext
             }
 

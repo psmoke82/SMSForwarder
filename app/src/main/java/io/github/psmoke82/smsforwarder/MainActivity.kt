@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import io.github.psmoke82.smsforwarder.service.HoldNotifications
 import io.github.psmoke82.smsforwarder.ui.MainViewModel
 import io.github.psmoke82.smsforwarder.ui.navigation.NavGraph
 import io.github.psmoke82.smsforwarder.ui.theme.SMSForwarderTheme
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
         requestRequiredPermissions(forceOpenSettingsIfDenied = false)
 
         val startRoute = resolveWidgetStartRoute(intent)
+        if (intent.getBooleanExtra(HoldNotifications.EXTRA_OPEN_HELD, false)) mainViewModel.requestOpenHeld()
 
         setContent {
             SMSForwarderTheme {
@@ -79,6 +81,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(HoldNotifications.EXTRA_OPEN_HELD, false)) mainViewModel.requestOpenHeld()
     }
 
     /** Maps a widget-tap launch Intent (see [WidgetNavKeys]) to a nav route, or null for a normal app launch. */

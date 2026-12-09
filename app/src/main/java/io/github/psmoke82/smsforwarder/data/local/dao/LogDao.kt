@@ -69,6 +69,9 @@ interface LogDao {
     @Query("SELECT * FROM forward_logs WHERE isHeld = 1 ORDER BY timestamp ASC, id ASC")
     fun observeHeldLogs(): Flow<List<LogEntity>>
 
+    @Query("SELECT COUNT(*) FROM forward_logs WHERE isHeld = 1")
+    suspend fun countHeld(): Int
+
     @Query("SELECT EXISTS(SELECT 1 FROM forward_logs WHERE id = :id AND isHeld = 1)")
     suspend fun isStillHeld(id: Long): Boolean
 

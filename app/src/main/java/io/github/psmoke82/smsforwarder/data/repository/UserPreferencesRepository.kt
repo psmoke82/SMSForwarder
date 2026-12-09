@@ -21,6 +21,26 @@ class UserPreferencesRepository(private val context: Context) {
 
     private val EXECUTION_MODE_KEY = stringPreferencesKey("execution_mode")
     private val FORWARDING_ENABLED_KEY = booleanPreferencesKey("forwarding_enabled")
+    private val ROAMING_AUTO_HOLD_KEY = booleanPreferencesKey("roaming_auto_hold")
+    private val ROAMING_NOTICE_SHOWN_KEY = booleanPreferencesKey("roaming_notice_shown")
+
+    /** Hold instead of sending while the SMS SIM is roaming. On by default; not backed up. */
+    val holdWhileRoaming: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[ROAMING_AUTO_HOLD_KEY] ?: true
+    }
+
+    suspend fun setHoldWhileRoaming(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[ROAMING_AUTO_HOLD_KEY] = enabled }
+    }
+
+    /** The roaming-start notice was already shown for the current trip (cleared on return). */
+    val roamingNoticeShown: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[ROAMING_NOTICE_SHOWN_KEY] ?: false
+    }
+
+    suspend fun setRoamingNoticeShown(shown: Boolean) {
+        context.dataStore.edit { prefs -> prefs[ROAMING_NOTICE_SHOWN_KEY] = shown }
+    }
 
     /**
      * Master switch for sending (#7). Off: messages are still matched, summed and built, but kept

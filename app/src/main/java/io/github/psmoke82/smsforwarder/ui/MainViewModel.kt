@@ -20,6 +20,8 @@ import io.github.psmoke82.smsforwarder.domain.parser.SummationPeriodEngine
 import io.github.psmoke82.smsforwarder.service.ForwarderForegroundService
 import io.github.psmoke82.smsforwarder.service.ForwardingPipeline
 import io.github.psmoke82.smsforwarder.service.HeldResendResult
+import io.github.psmoke82.smsforwarder.service.RoamingMonitor
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
@@ -87,8 +89,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setForwardingEnabled(enabled: Boolean) {
-        viewModelScope.launch { preferencesRepository.setForwardingEnabled(enabled) }
+        viewModelScope.launch {
+            preferencesRepository.setForwardingEnabled(enabled)
+            RoamingMonitor.evaluate(getApplication())
+        }
     }
+
+    val holdWhileRoaming: StateFlow<Boolean> by lazy {
+        preferencesRepository.holdWhileRoaming.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
+        )
+    }
+
+    fun setHoldWhileRoaming(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setHoldWhileRoaming(enabled)
+            RoamingMonitor.evaluate(getApplication())
+            refreshRoaming()
+        }
+    }
+
+    private val _isRoaming = MutableStateFlow(false)
+    /** Roaming state of the SMS SIM, refreshed whenever the main screen resumes. */
+    val isRoaming: StateFlow<Boolean> = _isRoaming
+
+    fun refreshRoaming() {
+        _isRoaming.value = RoamingMonitor.isRoaming(getApplication())
+        viewModelScope.launch { RoamingMonitor.evaluate(getApplication()) }
+    }
+
+    private val _openHeldRequest = MutableStateFlow(false)
+    /** Set when the app is opened from a held/roaming notification; the main screen opens the held list. */
+    val openHeldRequest: StateFlow<Boolean> = _openHeldRequest
+
+    fun requestOpenHeld() { _openHeldRequest.value = true }
+    fun consumeOpenHeld() { _openHeldRequest.value = false }
 
     /** Runs in the process-wide pipeline scope so closing the screen does not stop a resend midway. */
     fun resendHeld(selectedIds: Set<Long>, onDone: (HeldResendResult) -> Unit) {

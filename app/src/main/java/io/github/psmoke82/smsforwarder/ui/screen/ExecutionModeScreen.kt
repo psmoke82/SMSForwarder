@@ -25,6 +25,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.Switch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +41,7 @@ fun ExecutionModeScreen(
     onNavigateBack: () -> Unit
 ) {
     val executionMode by viewModel.executionMode.collectAsState()
+    val holdWhileRoaming by viewModel.holdWhileRoaming.collectAsState()
 
     Scaffold(
         topBar = {
@@ -131,6 +133,35 @@ fun ExecutionModeScreen(
                             )
                         }
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "로밍 중 자동 보류",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "해외 로밍 중에는 문자를 보내지 않고 보류함에 쌓습니다. 출국·귀국 때 알림으로 알려 드리고, 귀국하면 새 문자는 다시 자동으로 보내며 쌓인 문자는 직접 골라 보냅니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = holdWhileRoaming,
+                        onCheckedChange = { viewModel.setHoldWhileRoaming(it) }
+                    )
                 }
             }
         }
