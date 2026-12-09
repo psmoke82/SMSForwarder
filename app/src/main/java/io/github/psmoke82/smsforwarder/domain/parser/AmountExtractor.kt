@@ -23,31 +23,35 @@ class AmountExtractor(
     // from the running total, even when the SMS itself doesn't include a literal minus sign.
     private val cancellationKeywords = listOf("취소", "환불")
 
-    // ISO 4217 codes recognized by the generic 3-letter-code patterns below. Kept as a
-    // whitelist (rather than matching any [A-Z]{3}) so incidental abbreviations in SMS text
-    // ("ATM", "PIN", "URL", ...) never get misread as a currency.
+    // ISO 4217 codes recognized as currencies. Kept as a whitelist (rather than any [A-Z]{3}) so
+    // incidental abbreviations in SMS text ("ATM", "PIN", "URL", ...) never get misread as a
+    // currency. Matched upper-case only: card SMS print codes in capitals, and case-insensitive
+    // matching turned ordinary words ("try" -> TRY) into currencies. "RMB" is not ISO but is how
+    // many issuers print the yuan.
     private val knownCurrencyCodes = setOf(
         "USD", "EUR", "JPY", "CNY", "GBP", "THB", "VND", "PHP", "IDR", "MYR", "SGD",
         "HKD", "TWD", "AUD", "CAD", "CHF", "NZD", "INR", "AED", "SAR", "RUB", "TRY",
         "MXN", "BRL", "ZAR", "DKK", "SEK", "NOK", "PLN", "CZK", "HUF", "ILS", "KWD",
         "QAR", "BHD", "OMR", "EGP", "PKR", "BDT", "LKR", "NPR", "KHR", "LAK", "MMK",
-        "MOP", "BND", "FJD"
+        "MOP", "BND", "FJD", "RMB"
     )
 
-    // Foreign currency symbols/codes/words to currency unit mapping (amount may carry a leading '-' for cancellations)
-    private val foreignCurrencyPatterns = listOf(
-        // Common symbols
-        Regex("""([$€¥£])\s*(-?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)"""),
-        Regex("""(-?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*([$€¥£])"""),
-        // Korean currency words
-        Regex("""(-?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*(달러|유로|엔)"""),
-        // Any known ISO 4217 code, either side of the amount (covers USD, THB, and everything else).
-        // Amount-then-code is tried first: with code-then-amount tried first instead, a trailing
-        // date like "1,000.00 THB 08/04" would let the code-then-amount pattern wrongly latch onto
-        // "THB 08" (treating the date as the amount) before the correct "1,000.00 THB" is ever seen.
-        Regex("""(?i)\b(-?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*([A-Z]{3})\b"""),
-        Regex("""(?i)\b([A-Z]{3})\s*(-?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\b""")
+    /**
+     * A currency marker. Symbols and codes can sit on either side of the amount ("USD 12.34",
+     * "12.34USD", "$12"), but Korean/CJK unit words only ever follow it ("58위안", "3,200円"):
+     * allowing a number after them would turn "이번엔 15,400원" into yen.
+     * Prefixed dollars come first so "HK$" is not read as a bare "$".
+     */
+    private val currencyTokenPattern = Regex(
+        """(?<symbol>US\$|HK\$|NT\$|NZ\$|S\$|A\$|C\$|CN¥|JP¥|[$€¥￥£])""" +
+            """|(?<word>엔화|달러|유로|엔|위안|파운드|바트|円|元)""" +
+            """|(?<code>(?<![A-Za-z])[A-Z]{3}(?![A-Za-z]))"""
     )
+
+    // An amount: digits with optional thousands commas and up to 3 decimals (KWD/BHD/OMR use 3),
+    // optionally negative for printed cancellations.
+    private val amountAfterToken = Regex("""^[ \t]*(-?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,3})?)""")
+    private val amountBeforeToken = Regex("""(-?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,3})?)[ \t]*$""")
 
     // KRW amount patterns (amount may carry a leading '-' for cancellations)
     private val krwAmountPatternWithWon = Regex("""(-?[0-9]{1,3}(?:,[0-9]{3})+|-?[0-9]+)\s*원""")
@@ -78,38 +82,79 @@ class AmountExtractor(
         return AmountExtractionResult(amountKRW = extractKRWAmount(text))
     }
 
+    /**
+     * Finds the first currency marker, line by line, whose amount sits right next to it on the
+     * same line. The number after a marker is preferred; the number before is used only when
+     * nothing follows. Numbers that belong to a time or date ("21:20", "12/09", "2026.12.09")
+     * are never amounts. Matching only within a line and preferring the following number keeps a
+     * time on the line above ("21:20\nCNY 58.00"), or a card/approval number in front
+     * ("1234 USD 12.34"), from being read as the amount.
+     */
     private fun tryExtractForeignCurrency(text: String): Pair<Double, String>? {
-        for (pattern in foreignCurrencyPatterns) {
-            for (match in pattern.findAll(text)) {
-                if (isSurroundedByIgnoreKeyword(text, match.range.first, match.range.last)) {
-                    continue
-                }
-                val groupValues = match.groupValues
-                val looksNumeric = { s: String -> s.toDoubleOrNull() != null || s.contains(",") || s.startsWith("-") }
-                val (rawCurrencyToken, amountStr) = if (looksNumeric(groupValues[1])) {
-                    Pair(groupValues[2], groupValues[1])
-                } else {
-                    Pair(groupValues[1], groupValues[2])
-                }
+        var lineStart = 0
+        while (lineStart <= text.length) {
+            val lineEnd = text.indexOf('\n', lineStart).let { if (it == -1) text.length else it }
+            for (token in currencyTokenPattern.findAll(text.substring(lineStart, lineEnd))) {
+                val tokenStart = lineStart + token.range.first
+                val tokenEnd = lineStart + token.range.last + 1
+                val raw = token.value
+                val isCode = token.groups["code"] != null
+                val isWord = token.groups["word"] != null
+                if (isCode && raw !in knownCurrencyCodes) continue
 
-                // Generic 3-letter-code matches must be a recognized ISO code — otherwise this
-                // is just an incidental abbreviation next to a number, not a currency amount.
-                val isPlainAlphaCode = rawCurrencyToken.length == 3 && rawCurrencyToken.all { it.isLetter() }
-                if (isPlainAlphaCode && rawCurrencyToken.uppercase() !in knownCurrencyCodes) {
-                    continue
-                }
+                val candidate = (if (isWord) null else amountAfter(text, tokenEnd, lineEnd))
+                    ?: amountBefore(text, lineStart, tokenStart)
+                    ?: continue
+                val (amountStr, amountStart, amountEnd) = candidate
+                val matchStart = minOf(tokenStart, amountStart)
+                val matchEnd = maxOf(tokenEnd, amountEnd)
+                if (isSurroundedByIgnoreKeyword(text, matchStart, matchEnd)) continue
 
-                val code = normalizeCurrencyCode(rawCurrencyToken)
-                var cleanAmount = amountStr.replace(",", "").toDoubleOrNull()
-                if (cleanAmount != null && cleanAmount != 0.0) {
-                    if (cleanAmount > 0 && isSurroundedByCancellationKeyword(text, match.range.first, match.range.last)) {
-                        cleanAmount = -cleanAmount
-                    }
-                    return Pair(cleanAmount, code)
+                var amount = amountStr.replace(",", "").toDoubleOrNull() ?: continue
+                if (amount == 0.0) continue
+                if (amount > 0 && isSurroundedByCancellationKeyword(text, matchStart, matchEnd)) {
+                    amount = -amount
                 }
+                return Pair(amount, normalizeCurrencyCode(raw))
             }
+            lineStart = lineEnd + 1
         }
         return null
+    }
+
+    /** Amount directly after a marker on the same line, or null if none or it is part of a time/date. */
+    private fun amountAfter(text: String, from: Int, lineEnd: Int): Triple<String, Int, Int>? {
+        val m = amountAfterToken.find(text.substring(from, lineEnd)) ?: return null
+        val group = m.groups[1]!!
+        val start = from + group.range.first
+        val end = from + group.range.last + 1
+        if (isTimeOrDatePart(text, start, end)) return null
+        return Triple(group.value, start, end)
+    }
+
+    /** Amount directly before a marker on the same line, or null if none or it is part of a time/date. */
+    private fun amountBefore(text: String, lineStart: Int, until: Int): Triple<String, Int, Int>? {
+        val m = amountBeforeToken.find(text.substring(lineStart, until)) ?: return null
+        val group = m.groups[1]!!
+        val start = lineStart + group.range.first
+        val end = lineStart + group.range.last + 1
+        if (isTimeOrDatePart(text, start, end)) return null
+        return Triple(group.value, start, end)
+    }
+
+    /**
+     * True when the number at [start, end) is glued to more digits or to time/date separators —
+     * "21:20", "12/09", "2026.12.09" — rather than standing alone as an amount.
+     */
+    private fun isTimeOrDatePart(text: String, start: Int, end: Int): Boolean {
+        val before = text.getOrNull(start - 1)
+        val after = text.getOrNull(end)
+        val afterNext = text.getOrNull(end + 1)
+        if (before != null && (before.isDigit() || before == ':' || before == '/' || before == '.' || before == ',')) return true
+        if (after != null && (after.isDigit() || after == ':' || after == '/')) return true
+        // "2026.12.09": the amount pattern stops at "2026.12", leaving ".09" behind.
+        if (after == '.' && afterNext != null && afterNext.isDigit()) return true
+        return false
     }
 
     private fun extractKRWAmount(text: String): Long {
@@ -186,10 +231,19 @@ class AmountExtractor(
     }
 
     private fun normalizeCurrencyCode(symbolOrCode: String): String {
-        return when (symbolOrCode.uppercase()) {
-            "$", "USD", "달러" -> "USD"
-            "€", "EUR", "유로" -> "EUR"
-            "¥", "JPY", "엔" -> "JPY"
+        return when (symbolOrCode) {
+            "$", "US$", "달러" -> "USD"
+            "HK$" -> "HKD"
+            "NT$" -> "TWD"
+            "NZ$" -> "NZD"
+            "S$" -> "SGD"
+            "A$" -> "AUD"
+            "C$" -> "CAD"
+            "€", "유로" -> "EUR"
+            "¥", "￥", "円", "JP¥", "엔", "엔화" -> "JPY"
+            "元", "CN¥", "위안", "RMB" -> "CNY"
+            "£", "파운드" -> "GBP"
+            "바트" -> "THB"
             else -> symbolOrCode.uppercase()
         }
     }

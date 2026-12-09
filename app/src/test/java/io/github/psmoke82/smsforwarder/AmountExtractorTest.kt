@@ -156,4 +156,22 @@ class AmountExtractorTest {
         val amount = amountExtractor.extractAmountInKRW(message)
         assertEquals(-60490L, amount)
     }
+
+    // Multi-line overseas approval: the time "21:20" ends a line and the currency code starts
+    // the next one. The amount-then-code pattern must not join "20" + newline + "CNY".
+    @Test
+    fun extractForeignAmount_cnyOnLineAfterTime_usesRealAmount() = runBlocking {
+        val message = "[카드12] 홍길동님 해외승인\n12/09 21:20\nCNY 58.00 (일시불)\nSTARBUCKS SHANGHAI\n누적 1,234,000원"
+        val result = amountExtractor.extractDetailed(message)
+        assertEquals("CNY", result.currencyCode)
+        assertEquals(58.0, result.foreignAmount!!, 0.001)
+    }
+
+    @Test
+    fun extractForeignAmount_jpyOnLineAfterTime_usesRealAmount() = runBlocking {
+        val message = "[카드12] 홍길동님 해외승인\n12/09 21:20\nJPY 3,200 (일시불)\nFAMILYMART TOKYO\n누적 1,234,000원"
+        val result = amountExtractor.extractDetailed(message)
+        assertEquals("JPY", result.currencyCode)
+        assertEquals(3200.0, result.foreignAmount!!, 0.001)
+    }
 }
