@@ -56,7 +56,7 @@ android {
         targetSdk = 35
         val commitCount = getGitCommitCount()
         versionCode = commitCount
-        versionName = "1.2.11"
+        versionName = "1.2.12"
         val kst = TimeZone.getTimeZone("Asia/Seoul")
         val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).apply { timeZone = kst }.format(Date())
         buildConfigField("String", "BUILD_DATE", "\"$currentDate\"")
