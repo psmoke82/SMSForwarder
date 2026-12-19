@@ -1,8 +1,11 @@
 package io.github.psmoke82.smsforwarder.domain.parser
 
 import io.github.psmoke82.smsforwarder.domain.model.Filter
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 data class SummationResetResult(
     val updatedFilter: Filter,
@@ -13,6 +16,31 @@ data class SummationResetResult(
 object SummationPeriodEngine {
 
     /**
+     * Summation periods follow Korean card billing, so every period boundary and label is
+     * computed in Korean time. Using the phone's time zone moved the boundaries abroad: in
+     * China (UTC+8) the year seemed to start at Jan 1 01:00 KST, later than the stored
+     * Jan 1 00:00 KST, and the next payment wiped the yearly and monthly totals.
+     */
+    val PERIOD_TIME_ZONE: TimeZone = TimeZone.getTimeZone("Asia/Seoul")
+
+    /** A calendar in Korean time set to [timestamp]. */
+    fun calendarAt(timestamp: Long = System.currentTimeMillis()): Calendar =
+        Calendar.getInstance(PERIOD_TIME_ZONE, Locale.KOREA).apply { timeInMillis = timestamp }
+
+    /** Midnight (Korean time) of the day that contains [timestamp]. */
+    fun dayStartCalendar(timestamp: Long = System.currentTimeMillis()): Calendar =
+        calendarAt(timestamp).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+    /** Formats [timestamp] in Korean time, e.g. "yy.MM" for a period label. */
+    fun formatPeriod(pattern: String, timestamp: Long): String =
+        SimpleDateFormat(pattern, Locale.KOREA).apply { timeZone = PERIOD_TIME_ZONE }.format(Date(timestamp))
+
+    /**
      * Checks if a monthly or yearly reset is required for the given filter at currentTimestamp.
      * Returns updated filter with totals reset if a new period has started.
      */
@@ -21,13 +49,7 @@ object SummationPeriodEngine {
             return SummationResetResult(filter, monthlyWasReset = false, yearlyWasReset = false)
         }
 
-        val eventCal = Calendar.getInstance().apply {
-            timeInMillis = currentTimestamp
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+        val eventCal = dayStartCalendar(currentTimestamp)
 
         // 1. Calculate the Monthly Period Start Timestamp for current event
         val currentMonthlyCycleStart = getMonthlyCycleStartTimestamp(eventCal, filter)
@@ -72,8 +94,7 @@ object SummationPeriodEngine {
      * Calculates the timestamp of Jan 1, 00:00:00 of the year containing currentTimestamp.
      */
     fun getYearlyCycleStartTimestamp(currentTimestamp: Long): Long {
-        return Calendar.getInstance().apply {
-            timeInMillis = currentTimestamp
+        return calendarAt(currentTimestamp).apply {
             set(Calendar.MONTH, Calendar.JANUARY)
             set(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 0)
@@ -87,7 +108,8 @@ object SummationPeriodEngine {
      * Calculates the timestamp of the start of the monthly period containing eventCal.
      */
     fun getMonthlyCycleStartTimestamp(eventCal: Calendar, filter: Filter): Long {
-        val cal = eventCal.clone() as Calendar
+        // Read the instant in Korean time whatever zone the caller's calendar is in.
+        val cal = calendarAt(eventCal.timeInMillis)
 
         val targetDay = when (filter.startDayType) {
             "MONTH_START" -> 1
@@ -125,8 +147,7 @@ object SummationPeriodEngine {
      * cycle (e.g. Feb 28 -> Mar 31) and a specific-day cycle (e.g. Nov 14 -> Dec 14) both land right.
      */
     fun getNextMonthlyCycleStart(periodStart: Long, filter: Filter): Long {
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = periodStart
+        val cal = calendarAt(periodStart).apply {
             set(Calendar.DAY_OF_MONTH, 1)
             add(Calendar.MONTH, 1)
             set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
@@ -148,8 +169,7 @@ object SummationPeriodEngine {
      * falling back to "now"'s cycle start when a reset hasn't happened yet (lastMonthlyResetTime == 0).
      */
     fun getMonthlyPeriodLabel(filter: Filter, referenceTimestamp: Long = System.currentTimeMillis()): String {
-        return java.text.SimpleDateFormat("yy.MM", java.util.Locale.KOREA)
-            .format(Date(getMonthlyPeriodStart(filter, referenceTimestamp)))
+        return formatPeriod("yy.MM", getMonthlyPeriodStart(filter, referenceTimestamp))
     }
 
     /**
@@ -159,13 +179,7 @@ object SummationPeriodEngine {
      */
     fun getMonthlyPeriodStart(filter: Filter, referenceTimestamp: Long = System.currentTimeMillis()): Long {
         if (filter.lastMonthlyResetTime > 0) return filter.lastMonthlyResetTime
-        val eventCal = Calendar.getInstance().apply {
-            timeInMillis = referenceTimestamp
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+        val eventCal = dayStartCalendar(referenceTimestamp)
         return getMonthlyCycleStartTimestamp(eventCal, filter)
     }
 
@@ -177,13 +191,12 @@ object SummationPeriodEngine {
      */
     fun getMonthlyPeriodRangeLabel(filter: Filter, referenceTimestamp: Long = System.currentTimeMillis()): String {
         val startMillis = getMonthlyPeriodStart(filter, referenceTimestamp)
-        val startCal = Calendar.getInstance().apply { timeInMillis = startMillis }
+        val startCal = calendarAt(startMillis)
         val endCal = (startCal.clone() as Calendar).apply {
             add(Calendar.MONTH, 1)
             add(Calendar.DAY_OF_MONTH, -1)
         }
-        val format = java.text.SimpleDateFormat("MM.dd", java.util.Locale.KOREA)
-        return "${format.format(startCal.time)} ~ ${format.format(endCal.time)}"
+        return "${formatPeriod("MM.dd", startCal.timeInMillis)} ~ ${formatPeriod("MM.dd", endCal.timeInMillis)}"
     }
 
     /**
@@ -196,7 +209,7 @@ object SummationPeriodEngine {
         } else {
             referenceTimestamp
         }
-        return java.text.SimpleDateFormat("yy", java.util.Locale.KOREA).format(Date(periodStart))
+        return formatPeriod("yy", periodStart)
     }
 
     /**

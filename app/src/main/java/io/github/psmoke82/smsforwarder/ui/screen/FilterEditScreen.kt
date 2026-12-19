@@ -294,7 +294,7 @@ fun FilterEditScreen(
             val yearlyBaselineChanged = isFreshlyEnabling || yearlyTotal != initialYearlyTotal
 
             val newFilter = if (isSummationEnabled && (monthlyBaselineChanged || yearlyBaselineChanged)) {
-                val now = java.util.Calendar.getInstance()
+                val now = SummationPeriodEngine.calendarAt()
                 val nowMillis = System.currentTimeMillis()
                 val currentMonthlyCycleStart = SummationPeriodEngine
                     .getMonthlyCycleStartTimestamp(now, baseFilter)
@@ -883,20 +883,14 @@ fun FilterEditScreen(
                                 startDayType = startDayType,
                                 startDayValue = startDayValue
                             )
-                            val today = java.util.Calendar.getInstance().apply {
-                                set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                set(java.util.Calendar.MINUTE, 0)
-                                set(java.util.Calendar.SECOND, 0)
-                                set(java.util.Calendar.MILLISECOND, 0)
-                            }
+                            val today = SummationPeriodEngine.dayStartCalendar()
                             val cycleStartMillis = SummationPeriodEngine
                                 .getMonthlyCycleStartTimestamp(today, previewFilter)
-                            val nextCycleCal = java.util.Calendar.getInstance().apply {
-                                timeInMillis = cycleStartMillis
+                            val nextCycleCal = SummationPeriodEngine.calendarAt(cycleStartMillis).apply {
                                 add(java.util.Calendar.MONTH, 1)
                                 add(java.util.Calendar.DAY_OF_MONTH, -1)
                             }
-                            val fmt = java.text.SimpleDateFormat("M/d", java.util.Locale.KOREA)
+                            val fmt = java.text.SimpleDateFormat("M/d", java.util.Locale.KOREA).apply { timeZone = SummationPeriodEngine.PERIOD_TIME_ZONE }
                             "이번 구간: ${fmt.format(java.util.Date(cycleStartMillis))} ~ ${fmt.format(nextCycleCal.time)}"
                         }
                         Text(

@@ -703,14 +703,9 @@ fun FilterItemCard(
                             filter.startMonthOffset
                         ) {
                             val engine = SummationPeriodEngine
-                            val todayCal = java.util.Calendar.getInstance().apply {
-                                set(java.util.Calendar.HOUR_OF_DAY, 0)
-                                set(java.util.Calendar.MINUTE, 0)
-                                set(java.util.Calendar.SECOND, 0)
-                                set(java.util.Calendar.MILLISECOND, 0)
-                            }
+                            val todayCal = SummationPeriodEngine.dayStartCalendar()
                             val todayCycleStart = engine.getMonthlyCycleStartTimestamp(todayCal, filter)
-                            val todayLabel = java.text.SimpleDateFormat("yy.MM", java.util.Locale.KOREA).format(java.util.Date(todayCycleStart))
+                            val todayLabel = engine.formatPeriod("yy.MM", todayCycleStart)
                             val liveLabel = engine.getMonthlyPeriodLabel(filter)
                             val amount = if (todayLabel == liveLabel) filter.monthlyTotal else 0L
                             todayLabel to amount

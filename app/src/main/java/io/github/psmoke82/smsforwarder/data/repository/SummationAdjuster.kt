@@ -75,13 +75,7 @@ class SummationAdjuster(private val database: AppDatabase) {
         val filter = filterEntity.toDomain()
         val delta = if (excluded) -log.extractedAmountKRW else log.extractedAmountKRW
 
-        val eventDay = Calendar.getInstance().apply {
-            timeInMillis = log.timestamp
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+        val eventDay = SummationPeriodEngine.dayStartCalendar(log.timestamp)
         val logCycleStart = SummationPeriodEngine.getMonthlyCycleStartTimestamp(eventDay, filter)
         if (logCycleStart >= SummationPeriodEngine.getMonthlyPeriodStart(filter)) {
             filterDao.adjustMonthlyTotal(filter.id, delta)
@@ -89,7 +83,7 @@ class SummationAdjuster(private val database: AppDatabase) {
             database.filterMonthlySummaryDao().incrementAmount(
                 filterId = filter.id,
                 filterName = filter.name,
-                periodLabel = SimpleDateFormat("yy.MM", Locale.KOREA).format(Date(logCycleStart)),
+                periodLabel = SummationPeriodEngine.formatPeriod("yy.MM", logCycleStart),
                 periodStartTimestamp = logCycleStart,
                 amountDelta = delta
             )

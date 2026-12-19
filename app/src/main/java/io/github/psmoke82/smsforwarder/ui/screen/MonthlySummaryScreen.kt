@@ -80,20 +80,15 @@ private fun buildFilterGroups(
     filters: List<Filter>,
     summaries: List<MonthlySummaryEntry>
 ): List<FilterGroup> {
-    val yearFormat = SimpleDateFormat("yy", Locale.KOREA)
-    val periodFormat = SimpleDateFormat("yy.MM", Locale.KOREA)
+    val yearFormat = SimpleDateFormat("yy", Locale.KOREA).apply { timeZone = SummationPeriodEngine.PERIOD_TIME_ZONE }
+    val periodFormat = SimpleDateFormat("yy.MM", Locale.KOREA).apply { timeZone = SummationPeriodEngine.PERIOD_TIME_ZONE }
 
     // 1. Only include filters that have summation enabled AND are active
     val summationFilters = filters.filter { it.isSummationEnabled && it.isActive }
 
     return summationFilters.map { filter ->
         val dbSummaries = summaries.filter { it.filterId == filter.id }
-        val nowCal = java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.HOUR_OF_DAY, 0)
-            set(java.util.Calendar.MINUTE, 0)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-        }
+        val nowCal = SummationPeriodEngine.dayStartCalendar()
         val currentMonthlyCycleStart = SummationPeriodEngine.getMonthlyCycleStartTimestamp(nowCal, filter)
         val currentPeriodLabel = SummationPeriodEngine.getMonthlyPeriodLabel(filter)
         val currentYearLabel = SummationPeriodEngine.getYearlyPeriodLabel(filter)
@@ -103,21 +98,9 @@ private fun buildFilterGroups(
         val earliestFilterTime = filter.lastMonthlyResetTime.takeIf { it > 0 }
         val earliestTime = listOfNotNull(earliestDbTime, earliestFilterTime, currentMonthlyCycleStart).minOrNull() ?: currentMonthlyCycleStart
 
-        val startCal = java.util.Calendar.getInstance().apply {
-            timeInMillis = earliestTime
-            set(java.util.Calendar.HOUR_OF_DAY, 0)
-            set(java.util.Calendar.MINUTE, 0)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-        }
+        val startCal = SummationPeriodEngine.dayStartCalendar(earliestTime)
 
-        val currentCal = java.util.Calendar.getInstance().apply {
-            timeInMillis = currentMonthlyCycleStart
-            set(java.util.Calendar.HOUR_OF_DAY, 0)
-            set(java.util.Calendar.MINUTE, 0)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-        }
+        val currentCal = SummationPeriodEngine.dayStartCalendar(currentMonthlyCycleStart)
 
         val monthEntries = mutableListOf<MonthlySummaryEntry>()
         val addedLabels = mutableSetOf<String>()
@@ -244,13 +227,8 @@ fun MonthlySummaryScreen(
     // 필터는 지난달 행이 실제 라이브 합계를 보여주되 굵게 표시되지는 않고, 이번 달 행은
     // 0원으로 굵게 표시된다.
     val currentPeriodLabelByFilterId = remember(filters) {
-        val todayCal = java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.HOUR_OF_DAY, 0)
-            set(java.util.Calendar.MINUTE, 0)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-        }
-        val periodFormat = SimpleDateFormat("yy.MM", Locale.KOREA)
+        val todayCal = SummationPeriodEngine.dayStartCalendar()
+        val periodFormat = SimpleDateFormat("yy.MM", Locale.KOREA).apply { timeZone = SummationPeriodEngine.PERIOD_TIME_ZONE }
         filters
             .filter { it.isSummationEnabled && it.isActive }
             .associate { filter ->
@@ -269,7 +247,7 @@ fun MonthlySummaryScreen(
 
     // Only this calendar year starts expanded; earlier years start collapsed.
     LaunchedEffect(filterGroups) {
-        val thisYearLabel = SimpleDateFormat("yy", Locale.KOREA).format(Date())
+        val thisYearLabel = SummationPeriodEngine.formatPeriod("yy", System.currentTimeMillis())
         filterGroups.forEach { group ->
             if (!expandedFilters.containsKey(group.filterId)) {
                 expandedFilters[group.filterId] = true
@@ -300,7 +278,7 @@ fun MonthlySummaryScreen(
             monthToShow = null
         } else {
             val endExclusive = SummationPeriodEngine.getNextMonthlyCycleStart(month.periodStartTimestamp, filter)
-            val rangeFormat = SimpleDateFormat("yy.MM.dd", Locale.KOREA)
+            val rangeFormat = SimpleDateFormat("yy.MM.dd", Locale.KOREA).apply { timeZone = SummationPeriodEngine.PERIOD_TIME_ZONE }
             // Keyed by month so a different month never reuses the previous month's loaded rows.
             // Read the month's total from the live groups so it follows exclusions made in the popup.
             val liveTotal = filterGroups.firstOrNull { it.filterId == month.filterId }

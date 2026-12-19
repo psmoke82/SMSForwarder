@@ -284,13 +284,7 @@ object ForwardingPipeline {
         extraction: AmountExtractionResult,
         timestamp: Long
     ): Filter {
-        val eventDay = Calendar.getInstance().apply {
-            timeInMillis = timestamp
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+        val eventDay = SummationPeriodEngine.dayStartCalendar(timestamp)
         val currentMonthlyCycleStart = SummationPeriodEngine.getMonthlyCycleStartTimestamp(eventDay, initialFilter)
         val currentYearlyCycleStart = SummationPeriodEngine.getYearlyCycleStartTimestamp(timestamp)
         val summaryDao = database.filterMonthlySummaryDao()
@@ -337,5 +331,5 @@ object ForwardingPipeline {
     }
 
     private fun periodLabel(timestamp: Long): String =
-        SimpleDateFormat("yy.MM", Locale.KOREA).format(Date(timestamp))
+        SummationPeriodEngine.formatPeriod("yy.MM", timestamp)
 }
